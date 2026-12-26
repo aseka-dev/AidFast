@@ -209,6 +209,21 @@ export const getConfirmedGrn = handler(async (req, res) => {
   } });
 });
 
+export const getPurchaseHistory = handler(async (req, res) => {
+  const pharmacyId = getPharmacyId(req);
+  const grns = await GRN.find({ pharmacyId, status: GRN_STATUS.CONFIRMED }).sort({ confirmedAt: -1, _id: -1 });
+  const data = await Promise.all(grns.map(async grn => ({
+    grn: grn.toObject(),
+    supplier: await Supplier.findOne({ _id: grn.supplierId, pharmacyId }),
+    purchaseOrder: grn.purchaseOrderId ? await PurchaseOrder.findOne({ _id: grn.purchaseOrderId, pharmacyId }) : null,
+    items: await Promise.all((await loadGrnItems(grn._id, pharmacyId)).map(async item => ({
+      ...item.toObject(),
+      batch: item.batchId ? await Batch.findOne({ _id: item.batchId, pharmacyId }) : null,
+    }))),
+  })));
+  res.json({ success: true, data });
+});
+
 export const getGrn = handler(async (req, res) => {
   const id = grnFilter(req);
   const grn = await GRN.findOne(id);
