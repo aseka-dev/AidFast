@@ -60,7 +60,7 @@ const GrnRegisterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   const endpoint = pharmacyId
-    ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}/grns`
+    ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}/grns/confirmed`
     : '';
   const supplierEndpoint = pharmacyId
     ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}/suppliers`
