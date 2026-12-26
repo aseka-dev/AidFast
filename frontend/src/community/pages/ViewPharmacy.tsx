@@ -13,12 +13,6 @@ type Pharmacy = {
   openingHours?: unknown[];
 };
 
-type PharmacyResponse = {
-  success: boolean;
-  message?: string;
-  data: Pharmacy;
-};
-
 const ViewPharmacy: React.FC = () => {
   const { id } = useParams<{ id: string }>();
 
