@@ -7,7 +7,8 @@ import RequestRecipient from '../models/RequestRecipient';
 
 import type {
     SubmitMedicineRequestDTO,
-    MedicineRequestReceiptDTO
+    MedicineRequestReceiptDTO,
+    PublicMedicineRequestTrackingDTO
 } from '../dto/community.dto';
 
 import { encryptPhone } from '../utils/phoneEncryption';
@@ -18,9 +19,8 @@ import {
 } from './pharmacyRoutingService';
 
 const CONTACT_METHODS = [
-    'PHONE_CALL',
-    'WHATSAPP',
-    'SMS'
+    'REFERENCE_ONLY',
+    'PHONE'
 ] as const;
 
 const REQUEST_DESTINATIONS = [
@@ -75,6 +75,7 @@ function validateMedicineRequest(
         throw new Error('Invalid contact preference');
     }
 
+    if (input.contactPreference === 'PHONE') {
     if (
         typeof input.phone !== 'string' ||
         !/^\+?[0-9]{9,15}$/.test(input.phone.trim())
@@ -85,6 +86,16 @@ function validateMedicineRequest(
     if (input.consentAccepted !== true) {
         throw new Error('Customer consent is required');
     }
+}
+
+if (
+    input.contactPreference === 'REFERENCE_ONLY' &&
+    input.phone?.trim()
+) {
+    throw new Error(
+        'Phone number must not be provided for reference-only requests'
+    );
+}
 
     if (
         !REQUEST_DESTINATIONS.some(
@@ -205,16 +216,32 @@ export async function submitMedicineRequest(
         );
     }
 
-    // Step 4: Encrypt the customer's phone number.
-    const phoneEncrypted = encryptPhone(
-        input.phone.trim()
-    );
+    // Step 4: Encrypt phone only when the customer chooses PHONE.
+const phoneEncrypted =
+    input.contactPreference === 'PHONE'
+        ? encryptPhone(input.phone!.trim())
+        : undefined;
 
-    // Internal reference only; no public tracking.
-    const requestReference =
-        `REQ-${crypto.randomUUID()}`;
+// Generate an unguessable public request reference.
+const requestReference =
+    `AF-REQ-${crypto.randomBytes(16).toString('hex').toUpperCase()}`;
 
-    const submittedAt = new Date();
+// Generate a separate private tracking token.
+const trackingToken =
+    crypto.randomBytes(32).toString('hex');
+
+// Store only the SHA-256 hash of the tracking token.
+const trackingTokenHash =
+    crypto.createHash('sha256')
+        .update(trackingToken)
+        .digest('hex');
+
+const submittedAt = new Date();
+
+const consentAcceptedAt =
+    input.contactPreference === 'PHONE'
+        ? submittedAt
+        : undefined;
 
     // Step 5: Save the request and recipients atomically.
     return mongoose.connection.transaction(
@@ -224,6 +251,7 @@ export async function submitMedicineRequest(
                     [
                         {
                             requestReference,
+                            trackingTokenHash,
 
                             medicineName:
                                 input.medicineName.trim(),
@@ -277,8 +305,7 @@ export async function submitMedicineRequest(
 
                             phoneEncrypted,
 
-                            consentAcceptedAt:
-                                submittedAt,
+consentAcceptedAt,
 
                             requestStatus:
                                 'SUBMITTED',
@@ -309,6 +336,7 @@ export async function submitMedicineRequest(
             return {
                 requestReference:
                     medicineRequest.requestReference,
+                    trackingToken,
 
                 requestStatus:
                     medicineRequest.requestStatus,
@@ -323,4 +351,50 @@ export async function submitMedicineRequest(
             };
         }
     );
+}
+
+export async function trackMedicineRequest(
+    requestReference: string,
+    trackingToken: string
+): Promise<PublicMedicineRequestTrackingDTO | null> {
+    // Validate the tracking credentials.
+    if (
+        typeof requestReference !== 'string' ||
+        !/^AF-REQ-[A-F0-9]{64}$/.test(requestReference) ||
+        typeof trackingToken !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(trackingToken)
+    ) {
+        return null;
+    }
+
+    // Hash the supplied token before comparing it with the stored hash.
+    const trackingTokenHash = crypto
+        .createHash('sha256')
+        .update(trackingToken)
+        .digest('hex');
+
+    // Both credentials must match the same request.
+    const medicineRequest =
+        await MedicineAvailabilityRequest.findOne({
+            requestReference,
+            trackingTokenHash
+        }).lean();
+
+    // Do not reveal whether a reference exists without a valid token.
+    if (!medicineRequest) {
+        return null;
+    }
+
+    return {
+        requestReference: medicineRequest.requestReference,
+        medicineName: medicineRequest.medicineName,
+        preferredBrandTradeName:
+            medicineRequest.preferredBrandTradeName,
+        strength: medicineRequest.strength,
+        dosageForm: medicineRequest.dosageForm,
+        preferredTownArea: medicineRequest.preferredTownArea,
+        requestStatus: medicineRequest.requestStatus,
+        submittedAt: medicineRequest.submittedAt.toISOString(),
+        updatedAt: medicineRequest.updatedAt.toISOString()
+    };
 }
