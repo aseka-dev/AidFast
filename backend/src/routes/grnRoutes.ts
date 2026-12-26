@@ -2,13 +2,16 @@ import { Router, Request, Response } from "express";
 import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
 import matchPharmacyParam from '../middleware/matchPharmacyParam';
 import requirePermission from '../middleware/permissionMiddleware';
-import { confirmGrn, createGrn, getGrn, listGrns, requestGrnChanges, submitGrn, updateGrn } from '../controllers/grnController';
+import { confirmGrn, createGrn, getConfirmedGrn, getGrn, getPurchaseHistory, listConfirmedGrns, listGrns, requestGrnChanges, submitGrn, updateGrn } from '../controllers/grnController';
 
 const router = Router({ mergeParams: true });
 
 router.use(authenticate, requireSelectedPharmacy, matchPharmacyParam);
 
 router.get("/", requirePermission('grn:read'), listGrns);
+router.get("/confirmed", requirePermission('grn:read'), listConfirmedGrns);
+router.get("/confirmed/:id", requirePermission('grn:read'), getConfirmedGrn);
+router.get("/purchase-history", requirePermission('grn:read'), getPurchaseHistory);
 router.get("/:id", requirePermission('grn:read'), getGrn);
 router.post("/", requirePermission('grn:create'), createGrn);
 router.put("/:id", requirePermission('grn:create'), updateGrn);

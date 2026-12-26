@@ -23,6 +23,9 @@ PATCH  /:id/deactivate   - Deactivate supplier
 
 GET    /                    - List GRNs (optional `?status=DRAFT`; pending queue requires `grn:verify`)
 GET    /:id                 - Get GRN details
+GET    /confirmed           - Confirmed GRN register (grn:read; selected pharmacy only)
+GET    /confirmed/:id       - Read-only confirmed GRN details (grn:read; selected pharmacy only)
+GET    /purchase-history    - Confirmed purchase history with linked batches (grn:read; selected pharmacy only)
 POST   /                    - Create GRN draft
 PUT    /:id                 - Replace an existing DRAFT or CHANGES_REQUESTED GRN and its items
 PATCH  /:id                 - Replace an existing DRAFT or CHANGES_REQUESTED GRN and its items
@@ -81,6 +84,43 @@ Reverse:
 - From: CONFIRMED
 - To: REVERSED
 - Compensating stock movements required
+
+Confirmed register and details:
+- `GET /confirmed` returns only records whose status is `CONFIRMED`, newest
+  confirmation first. Each record includes `supplier`, `purchaseOrder` (or
+  null), and `items` with received, rejected, and accepted quantities.
+- `GET /confirmed/:id` returns the same related data for one confirmed record.
+  A missing, cross-pharmacy, or non-confirmed record returns 404. Both routes
+  require authentication, selected-pharmacy membership, URL pharmacy matching,
+  and `grn:read`. These are read-only operations.
+- Responses use `{ success: true, data: [...] }` for the register and
+  `{ success: true, data: {...} }` for details. Invalid IDs return 400; denied
+  pharmacy access returns 403; unexpected database errors return 500.
+- `GET /purchase-history` takes no query parameters and returns
+  `{ success: true, data: [{ grn, supplier, purchaseOrder, items }] }`.
+  Each item contains its GRN quantities and its pharmacy-scoped `batch` (or
+  null where a legacy confirmed item has no batch reference). Only confirmed
+  GRNs are included. Missing related supplier, purchase order, or batch records
+  are represented as null; item rows remain available for traceability. The
+  endpoint requires authentication, selected-pharmacy membership, URL pharmacy
+  matching, and `grn:read`; empty history returns an empty data array.
+- Traceability follows supplier → purchase order → confirmed GRN → item/medicine
+  → batch. Stock movements can be retrieved from the M2 ledger by pharmacy and
+  batch; each GRN receipt references the GRN item and stable idempotency key.
+- Reversal remains unavailable (501). M2 currently exposes posting, not an
+  atomic compensating/reversal operation. M4 exposes no consumed-stock or
+  reconciliation contract here. Safe implementation requires an M2 service
+  accepting original movement references and atomically posting negative
+  compensating movements with unique reversal idempotency keys, plus M4's
+  consumed/dispensed quantity by batch and a reconciliation policy. Reversal
+  must reject if requested quantity exceeds both original posted quantity and
+  remaining reversible balance, and must reject the whole multi-line operation
+  if any batch lacks sufficient quantity.
+- Confirmation posts each positive accepted item quantity through the central
+  stock posting service in the same MongoDB transaction as GRN confirmation.
+  Each movement references its GRN item and uses a stable per-item key
+  `grn:<grnId>:item:<itemId>:stock-in`. A unique pharmacy/idempotency-key
+  index rejects duplicate movements. Any posting failure aborts the transaction.
 
 Read, create, update and submit operations use `grn:read`, `grn:create`, and
 `grn:submit` respectively, together with authenticated selected-pharmacy
