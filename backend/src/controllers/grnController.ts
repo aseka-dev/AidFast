@@ -183,6 +183,32 @@ export const listGrns = handler(async (req, res) => {
   res.json({ success: true, data });
 });
 
+export const listConfirmedGrns = handler(async (req, res) => {
+  const pharmacyId = getPharmacyId(req);
+  const grns = await GRN.find({ pharmacyId, status: GRN_STATUS.CONFIRMED })
+    .sort({ confirmedAt: -1, _id: -1 });
+  const data = await Promise.all(grns.map(async grn => ({
+    ...grn.toObject(),
+    supplier: await Supplier.findOne({ _id: grn.supplierId, pharmacyId }),
+    purchaseOrder: grn.purchaseOrderId ? await PurchaseOrder.findOne({ _id: grn.purchaseOrderId, pharmacyId }) : null,
+    items: await loadGrnItems(grn._id, pharmacyId),
+  })));
+  res.json({ success: true, data });
+});
+
+export const getConfirmedGrn = handler(async (req, res) => {
+  const filter = { ...grnFilter(req), status: GRN_STATUS.CONFIRMED };
+  const grn = await GRN.findOne(filter);
+  if (!grn) throw new GrnRequestError(404, 'Confirmed GRN not found');
+  const pharmacyId = getPharmacyId(req);
+  res.json({ success: true, data: {
+    ...grn.toObject(),
+    supplier: await Supplier.findOne({ _id: grn.supplierId, pharmacyId }),
+    purchaseOrder: grn.purchaseOrderId ? await PurchaseOrder.findOne({ _id: grn.purchaseOrderId, pharmacyId }) : null,
+    items: await loadGrnItems(grn._id, pharmacyId),
+  } });
+});
+
 export const getGrn = handler(async (req, res) => {
   const id = grnFilter(req);
   const grn = await GRN.findOne(id);
