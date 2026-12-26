@@ -95,7 +95,7 @@ const GrnDetailsPage: React.FC = () => {
   const endpoint = pharmacyId && grnId
     ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(
         pharmacyId
-      )}/grns/${encodeURIComponent(grnId)}`
+      )}/grns/confirmed/${encodeURIComponent(grnId)}`
     : '';
   const pharmacyRoot = pharmacyId
     ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}`
