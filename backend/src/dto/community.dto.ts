@@ -7,14 +7,13 @@ export type AvailabilityStatus =
 export type RequestStatus =
     | 'SUBMITTED'
     | 'ROUTED'
-    | 'CONTACTED'
+    | 'RESPONSES_RECEIVED'
     | 'CLOSED'
     | 'CANCELLED';
 
 export type ContactPreference =
-    | 'PHONE_CALL'
-    | 'WHATSAPP'
-    | 'SMS';
+    | 'REFERENCE_ONLY'
+    | 'PHONE';
 
 // Public medicine information
 export interface PublicMedicineDTO {
@@ -62,17 +61,31 @@ export interface SubmitMedicineRequestDTO {
     selectedPharmacyId?: string;
 
     contactPreference: ContactPreference;
-    phone: string;
-    consentAccepted: boolean;
+phone?: string;
+consentAccepted?: boolean;
 }
 
 // Request submission acknowledgement
 // Internal reference only; no customer tracking.
+// Request submission acknowledgement
 export interface MedicineRequestReceiptDTO {
     requestReference: string;
+    trackingToken: string;
     requestStatus: RequestStatus;
     submittedAt: string;
     message: string;
+}
+// Public medicine request tracking response
+export interface PublicMedicineRequestTrackingDTO {
+    requestReference: string;
+    medicineName: string;
+    preferredBrandTradeName?: string;
+    strength?: string;
+    dosageForm?: string;
+    preferredTownArea?: string;
+    requestStatus: RequestStatus;
+    submittedAt: string;
+    updatedAt: string;
 }
 
 // Pharmacy staff request information
@@ -86,7 +99,7 @@ export interface PharmacyRequestDTO {
     additionalDetails?: string;
     preferredTownArea?: string;
     contactPreference: ContactPreference;
-    phone: string;
+phone?: string;
     requestStatus: RequestStatus;
     submittedAt: string;
 }
