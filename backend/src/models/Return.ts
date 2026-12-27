@@ -1,49 +1,46 @@
-
 import mongoose, { Schema, Document } from "mongoose";
 
+export type ReturnStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "COMPLETED";
+
 export interface IReturn extends Document {
+  pharmacyId: mongoose.Types.ObjectId;
   returnNumber: string;
-  returnType: "customer" | "supplier";
+  returnType: "CUSTOMER_RETURN" | "DISTRIBUTOR_RETURN";
   saleId?: mongoose.Types.ObjectId;
-  purchaseId?: mongoose.Types.ObjectId;
-  returnDate: Date;
   reason: string;
-  totalRefund: number;
-  status: "pending" | "approved" | "rejected";
+  totalRefund: mongoose.Types.Decimal128;
+  status: ReturnStatus;
   createdBy: mongoose.Types.ObjectId;
+  reviewedBy?: mongoose.Types.ObjectId;
+  reviewedAt?: Date;
+  rejectionReason?: string;
 }
 
 const ReturnSchema = new Schema<IReturn>(
   {
+    pharmacyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Pharmacy",
+      required: true
+    },
     returnNumber: {
       type: String,
       required: true,
-      unique: true,
       trim: true
     },
-
     returnType: {
       type: String,
-      enum: ["customer", "supplier"],
+      enum: ["CUSTOMER_RETURN", "DISTRIBUTOR_RETURN"],
       required: true
     },
-
     saleId: {
       type: Schema.Types.ObjectId,
       ref: "Sale"
     },
-
-    purchaseId: {
-      type: Schema.Types.ObjectId,
-      ref: "Purchase"
-    },
-
-    returnDate: {
-      type: Date,
-      required: true,
-      default: Date.now
-    },
-
     reason: {
       type: String,
       required: true,
@@ -51,73 +48,56 @@ const ReturnSchema = new Schema<IReturn>(
       minlength: 3,
       maxlength: 500
     },
-
     totalRefund: {
-      type: Number,
+      type: Schema.Types.Decimal128,
       required: true,
-      min: 0
+      default: 0
     },
-
     status: {
       type: String,
-      enum: ["pending", "approved", "rejected"],
-      default: "pending"
+      enum: ["PENDING", "APPROVED", "REJECTED", "COMPLETED"],
+      default: "PENDING",
+      required: true
     },
-
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true
+    },
+    reviewedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User"
+    },
+    reviewedAt: Date,
+    rejectionReason: {
+      type: String,
+      trim: true,
+      maxlength: 500
     }
   },
   {
-    timestamps: true
+    timestamps: true,
+    collection: "returns"
   }
 );
 
-// Validate transaction references
 ReturnSchema.pre("validate", function () {
-  if (this.returnType === "customer") {
-    if (!this.saleId) {
-      this.invalidate(
-        "saleId",
-        "Customer returns must reference a sale"
-      );
-    }
-
-    if (this.purchaseId) {
-      this.invalidate(
-        "purchaseId",
-        "Customer returns cannot reference a purchase"
-      );
-    }
+  if (this.returnType === "CUSTOMER_RETURN" && !this.saleId) {
+    this.invalidate("saleId", "Customer returns must reference a completed sale");
   }
-
-  if (this.returnType === "supplier") {
-    if (!this.purchaseId) {
-      this.invalidate(
-        "purchaseId",
-        "Supplier returns must reference a purchase"
-      );
-    }
-
-    if (this.saleId) {
-      this.invalidate(
-        "saleId",
-        "Supplier returns cannot reference a sale"
-      );
-    }
+  if (this.returnType === "DISTRIBUTOR_RETURN" && this.saleId) {
+    this.invalidate("saleId", "Distributor returns cannot reference a sale");
+  }
+  if (["APPROVED", "REJECTED", "COMPLETED"].includes(this.status) &&
+      (!this.reviewedBy || !this.reviewedAt)) {
+    this.invalidate("reviewedBy", "Reviewed returns require a reviewer and review date");
   }
 });
 
-// Indexes for faster lookup
-ReturnSchema.index({ saleId: 1 });
-ReturnSchema.index({ purchaseId: 1 });
-ReturnSchema.index({ returnType: 1, status: 1 });
-
-const Return = mongoose.model<IReturn>(
-  "Return",
-  ReturnSchema
+ReturnSchema.index(
+  { pharmacyId: 1, returnNumber: 1 },
+  { unique: true }
 );
+ReturnSchema.index({ pharmacyId: 1, returnType: 1, status: 1, createdAt: -1 });
 
-export default Return;
+export default mongoose.model<IReturn>("Return", ReturnSchema);
