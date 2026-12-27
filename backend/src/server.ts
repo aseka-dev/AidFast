@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 
 import connectDB from './config/db';
+import { assertRuntimeEnv } from './config/env';
 
 import authRoutes from './routes/authRoutes';
 import pharmacyRoutes from './routes/pharmacyRoutes';
@@ -170,6 +171,7 @@ const PORT = Number(process.env.PORT) || 8080;
 // Start server
 const startServer = async () => {
     try {
+        assertRuntimeEnv();
         await connectDB();
 
         app.listen(PORT, "0.0.0.0" , () => {
