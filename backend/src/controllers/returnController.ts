@@ -1,75 +1,214 @@
-import { Response } from 'express';
-import { AuthRequest } from '../middleware/authMiddleware';
-import auditLogger from '../utils/auditLogger';
+import { Response } from "express";
+import mongoose from "mongoose";
+import { AuthRequest } from "../middleware/authMiddleware";
+import auditLogger from "../utils/auditLogger";
+import { StockPostingError } from "../services/stockPostingRules";
+import {
+  confirmReturnService,
+  createReturnService,
+  getReturnByIdService,
+  getReturnsService,
+  ReturnWorkflowError,
+  type ReturnDecision,
+  type ReturnDisposition,
+  type ReturnType
+} from "../services/returnsService";
 
-export const createReturn = async (req: AuthRequest, res: Response): Promise<void> => {
-  const pharmacyId = String(req.params.pharmacyId || req.user?.pharmacyId);
-  const { returnType, reason, items } = req.body || {};
-  const returnNumber = `RET-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+const getPharmacy = (
+  req: AuthRequest,
+  res: Response
+): string | null => {
+  const pharmacyId = String(req.params.pharmacyId ?? "");
+  if (
+    !mongoose.isValidObjectId(pharmacyId) ||
+    req.user?.pharmacyId !== pharmacyId
+  ) {
+    res.status(403).json({
+      success: false,
+      message: "Unauthorized pharmacy"
+    });
+    return null;
+  }
+  return pharmacyId;
+};
 
-  await auditLogger({
-    userId: req.user?.userId,
-    pharmacyId,
-    action: 'RETURN_CREATED',
-    entity: 'Return',
-    entityId: returnNumber,
-    description: `Created return draft ${returnNumber} (${returnType || 'customer'}). Reason: ${reason || 'Customer request'}`,
-    ipAddress: req.ip
-  });
-
-  res.status(201).json({
-    success: true,
-    message: 'Return created successfully',
-    data: {
-      returnNumber,
-      returnType: returnType || 'customer',
-      reason: reason || 'Customer return',
-      status: 'pending',
-      items: items || []
-    }
+const sendFailure = (
+  res: Response,
+  error: unknown,
+  fallback: string
+) => {
+  if (error instanceof ReturnWorkflowError) {
+    res.status(error.statusCode).json({
+      success: false,
+      message: error.message
+    });
+    return;
+  }
+  if (error instanceof mongoose.Error.ValidationError ||
+      error instanceof mongoose.Error.CastError) {
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+    return;
+  }
+  if (error instanceof StockPostingError) {
+    res.status(error.httpStatus).json({
+      success: false,
+      message: error.message
+    });
+    return;
+  }
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === 20
+  ) {
+    res.status(503).json({
+      success: false,
+      message: "Return processing requires MongoDB transaction support"
+    });
+    return;
+  }
+  console.error(`${fallback}:`, error);
+  res.status(500).json({
+    success: false,
+    message: fallback
   });
 };
 
-export const getReturns = async (_req: AuthRequest, res: Response): Promise<void> => {
-  res.status(200).json({
-    success: true,
-    data: []
-  });
+export const createReturn = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const pharmacyId = getPharmacy(req, res);
+  if (!pharmacyId) return;
+
+  try {
+    const record = await createReturnService({
+      pharmacyId,
+      createdBy: req.user!.userId,
+      returnType: req.body?.returnType as ReturnType,
+      saleId: req.body?.saleId,
+      reason: req.body?.reason,
+      items: req.body?.items
+    });
+
+    await auditLogger({
+      userId: req.user!.userId,
+      pharmacyId,
+      action: "RETURN_CREATED",
+      entity: "Return",
+      entityId: String(record._id ?? ""),
+      description: `Created ${record.returnType} ${record.returnNumber}: ${record.reason}`,
+      ipAddress: req.ip
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Return submitted for review",
+      data: record
+    });
+  } catch (error) {
+    sendFailure(res, error, "Unable to create return");
+  }
 };
 
-export const getReturnById = async (req: AuthRequest, res: Response): Promise<void> => {
-  res.status(200).json({
-    success: true,
-    data: {
-      id: req.params.id,
-      status: 'pending'
-    }
-  });
+export const getReturns = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const pharmacyId = getPharmacy(req, res);
+  if (!pharmacyId) return;
+  try {
+    const records = await getReturnsService(pharmacyId);
+    res.status(200).json({ success: true, data: records });
+  } catch (error) {
+    sendFailure(res, error, "Unable to retrieve returns");
+  }
 };
 
-export const confirmReturn = async (req: AuthRequest, res: Response): Promise<void> => {
-  const pharmacyId = String(req.params.pharmacyId || req.user?.pharmacyId);
-  const idParam = req.params.id;
-  const returnId = String(Array.isArray(idParam) ? idParam[0] : idParam);
-  const { disposition } = req.body || {};
-
-  await auditLogger({
-    userId: req.user?.userId,
-    pharmacyId,
-    action: 'RETURN_CONFIRMED',
-    entity: 'Return',
-    entityId: returnId,
-    description: `Confirmed return ${returnId}. Disposition: ${disposition || 'RESTOCK_APPROVED'}`,
-    ipAddress: req.ip
-  });
-
-  res.status(200).json({
-    success: true,
-    message: 'Return confirmed successfully',
-    data: {
-      returnId,
-      status: 'approved',
-      disposition: disposition || 'RESTOCK_APPROVED'
+export const getReturnById = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const pharmacyId = getPharmacy(req, res);
+  if (!pharmacyId) return;
+  try {
+    const record = await getReturnByIdService(
+      String(req.params.id ?? ""),
+      pharmacyId
+    );
+    if (!record) {
+      res.status(404).json({
+        success: false,
+        message: "Return not found"
+      });
+      return;
     }
-  });
+    res.status(200).json({ success: true, data: record });
+  } catch (error) {
+    sendFailure(res, error, "Unable to retrieve return");
+  }
+};
+
+export const confirmReturn = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const pharmacyId = getPharmacy(req, res);
+  if (!pharmacyId) return;
+
+  const decision = req.body?.decision as ReturnDecision;
+  const rawDispositions: unknown = req.body?.dispositions;
+  if (
+    rawDispositions !== undefined &&
+    (typeof rawDispositions !== "object" ||
+      rawDispositions === null ||
+      Array.isArray(rawDispositions))
+  ) {
+    res.status(400).json({
+      success: false,
+      message: "Dispositions must be an object keyed by return item ID"
+    });
+    return;
+  }
+  const dispositions = rawDispositions as
+    | Record<string, ReturnDisposition>
+    | undefined;
+  try {
+    const record = await confirmReturnService(
+      String(req.params.id ?? ""),
+      pharmacyId,
+      req.user!.userId,
+      decision,
+      dispositions,
+      req.body?.rejectionReason
+    );
+
+    await auditLogger({
+      userId: req.user!.userId,
+      pharmacyId,
+      action: decision === "REJECT"
+        ? "RETURN_REJECTED"
+        : "RETURN_CONFIRMED",
+      entity: "Return",
+      entityId: String(req.params.id ?? ""),
+      description: decision === "REJECT"
+        ? `Rejected return ${record.returnNumber}: ${req.body?.rejectionReason}`
+        : `Approved return ${record.returnNumber}`,
+      ipAddress: req.ip
+    });
+
+    res.status(200).json({
+      success: true,
+      message: decision === "REJECT"
+        ? "Return rejected"
+        : "Return approved",
+      data: record
+    });
+  } catch (error) {
+    sendFailure(res, error, "Unable to review return");
+  }
 };
