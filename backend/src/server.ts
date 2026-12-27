@@ -24,10 +24,12 @@ import safetyRoutes from './routes/safetyRoutes';
 
 import medicineRoutes from './routes/medicineRoutes';
 import batchRoutes from './routes/batchRoutes';
-import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 
 import salesRoutes from './routes/salesRoutes';
 import returnsRoutes from './routes/returnsRoutes';
+
+import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
+import inventoryStatusRoutes from './routes/inventoryStatusRoutes';
 
 import {
   authenticate,
@@ -85,6 +87,24 @@ app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/pharmacies/:pharmacyId/settings', settingsRoutes);
 app.use('/api/v1/users', userRoutes);
 
+
+// Member 2 — Stock Adjustment Management
+app.use(
+  '/api/v1/pharmacies/:pharmacyId/stock-adjustments',
+  authenticate,
+  requireSelectedPharmacy,
+  matchPharmacyParam,
+  stockAdjustmentRoutes
+);
+
+// Member 2 — Inventory Status and Availability
+app.use(
+  '/api/v1/pharmacies/:pharmacyId/inventory',
+  authenticate,
+  requireSelectedPharmacy,
+  matchPharmacyParam,
+  inventoryStatusRoutes
+);
 
  // Public Medicine Request API (Member 6)
 app.use(
