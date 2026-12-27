@@ -60,7 +60,7 @@ const GrnRegisterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   const endpoint = pharmacyId
-    ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}/grns`
+    ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}/grns/confirmed`
     : '';
   const supplierEndpoint = pharmacyId
     ? `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}/suppliers`
@@ -400,7 +400,7 @@ const GrnRegisterPage: React.FC = () => {
                         Print GRN
                       </Link>
                       {auth.hasPermission('grn:create') &&
-                        grn.status === 'DRAFT' &&
+                        ['DRAFT', 'CHANGES_REQUESTED'].includes(grn.status) &&
                         (auth.currentPharmacy?.role !== 'STAFF' ||
                           (typeof grn.createdBy === 'string'
                             ? grn.createdBy
@@ -408,7 +408,7 @@ const GrnRegisterPage: React.FC = () => {
                           <Link
                             to={`/dashboard/purchasing/grns/${grn._id}/edit`}
                           >
-                            Edit draft
+                            {grn.status === 'CHANGES_REQUESTED' ? 'Edit corrections' : 'Edit draft'}
                           </Link>
                         )}
                     </div>

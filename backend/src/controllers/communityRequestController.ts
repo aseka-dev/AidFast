@@ -66,9 +66,11 @@ export const listCommunityRequests = async (
                     medicineRequest.additionalDetails,
                 contactPreference:
                     medicineRequest.contactPreference,
-                phone: decryptPhone(
-                    medicineRequest.phoneEncrypted
-                ),
+               phone:
+    medicineRequest.contactPreference === 'PHONE' &&
+    medicineRequest.phoneEncrypted
+        ? decryptPhone(medicineRequest.phoneEncrypted)
+        : undefined,
                 requestStatus:
                     medicineRequest.requestStatus,
                 deliveryStatus:

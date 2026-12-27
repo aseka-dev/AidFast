@@ -5,6 +5,10 @@ import type {
 } from '../dto/community.dto';
 
 import {
+    medicineRequestSubmissionLimit
+} from '../middleware/publicRequestRateLimit';
+
+import {
     submitMedicineRequest as saveMedicineRequest
 } from '../services/medicineRequestService';
 
@@ -68,21 +72,20 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         });
         return;
     }
+// Validate contact preference
+if (
+    request.contactPreference !== 'REFERENCE_ONLY' &&
+    request.contactPreference !== 'PHONE'
+) {
+    res.status(400).json({
+        success: false,
+        message: 'Please select a valid contact preference'
+    });
+    return;
+}
 
-    // Validate contact method
-    if (
-        request.contactPreference !== 'PHONE_CALL' &&
-        request.contactPreference !== 'WHATSAPP' &&
-        request.contactPreference !== 'SMS'
-    ) {
-        res.status(400).json({
-            success: false,
-            message: 'Please select a valid contact method'
-        });
-        return;
-    }
-
-    // Validate phone number
+// Validate phone and consent only when phone contact is selected
+if (request.contactPreference === 'PHONE') {
     if (
         typeof request.phone !== 'string' ||
         !/^\+?[0-9]{9,15}$/.test(request.phone.trim())
@@ -94,7 +97,6 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         return;
     }
 
-    // Validate customer consent
     if (request.consentAccepted !== true) {
         res.status(400).json({
             success: false,
@@ -102,6 +104,19 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         });
         return;
     }
+}
+
+// Do not accept phone details for reference-only requests
+if (
+    request.contactPreference === 'REFERENCE_ONLY' &&
+    request.phone?.trim()
+) {
+    res.status(400).json({
+        success: false,
+        message: 'Phone number must not be provided for reference-only requests'
+    });
+    return;
+}
 
     // Submit the request through the service layer.
 // The service handles encryption and pharmacy routing.
@@ -127,6 +142,10 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
     }
 };
 
-router.post('/', submitMedicineRequest);
+router.post(
+    '/',
+    medicineRequestSubmissionLimit,
+    submitMedicineRequest
+);
 
 export default router;
