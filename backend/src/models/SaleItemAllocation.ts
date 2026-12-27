@@ -24,6 +24,20 @@ const saleItemAllocationSchema = new Schema(
       min: 1,
       validate: Number.isSafeInteger
     },
+    pendingReturnQuantity: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger
+    },
+    returnedQuantity: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger
+    },
     unitPrice: {
       type: Schema.Types.Decimal128,
       required: true
@@ -38,6 +52,9 @@ const saleItemAllocationSchema = new Schema(
 saleItemAllocationSchema.index(
   { pharmacyId: 1, saleItemId: 1, batchId: 1 },
   { unique: true }
+);
+saleItemAllocationSchema.index(
+  { pharmacyId: 1, saleItemId: 1 }
 );
 
 export default mongoose.model(
