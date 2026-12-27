@@ -1,7 +1,7 @@
 
 import { Router } from 'express';
 
-import { authenticate } from '../middleware/authMiddleware';
+import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
 import matchPharmacyParam from '../middleware/matchPharmacyParam';
 import requirePermission from '../middleware/permissionMiddleware';
 
@@ -17,6 +17,7 @@ const base = '/pharmacies/:pharmacyId';
 router.get(
     `${base}/community-requests`,
     authenticate,
+    requireSelectedPharmacy,
     matchPharmacyParam,
     requirePermission('community-requests:read'),
     listCommunityRequests

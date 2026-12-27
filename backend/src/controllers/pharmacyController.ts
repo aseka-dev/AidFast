@@ -1,5 +1,7 @@
 import { Response } from 'express';
 import PharmacyUser from '../models/PharmacyUser';
+import { RoleName } from '../models/Role';
+import { ROLE_PERMISSIONS } from '../config/permissions';
 import { AuthRequest } from '../middleware/authMiddleware';
 
 export const getMyPharmacies = async (
@@ -19,12 +21,20 @@ export const getMyPharmacies = async (
             .populate('roleId');
 
         const pharmacies = memberships
-            .filter((item: any) => item.pharmacyId)
-            .map((item: any) => ({
-                pharmacy: item.pharmacyId,
-                role: item.roleId.name,
-                permissions: item.roleId.permissions
-            }));
+            .filter((item: any) => item.pharmacyId && item.roleId?.name)
+            .map((item: any) => {
+                const roleName = (item.roleId.name || '').toUpperCase() as RoleName;
+                const configPermissions = ROLE_PERMISSIONS[roleName]?.permissions || [];
+                const mergedPermissions = Array.from(
+                    new Set([...configPermissions, ...(item.roleId.permissions || [])])
+                );
+
+                return {
+                    pharmacy: item.pharmacyId,
+                    role: item.roleId.name,
+                    permissions: mergedPermissions
+                };
+            });
 
         res.status(200).json({
             count: pharmacies.length,
