@@ -25,6 +25,7 @@ import safetyRoutes from './routes/safetyRoutes';
 
 import medicineRoutes from './routes/medicineRoutes';
 import batchRoutes from './routes/batchRoutes';
+import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 
 import salesRoutes from './routes/salesRoutes';
 import returnsRoutes from './routes/returnsRoutes';

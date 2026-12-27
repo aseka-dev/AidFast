@@ -17,7 +17,7 @@ const stockAdjustmentSchema = new Schema({
   approvedAt: { type: Date },
   rejectedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   rejectedAt: { type: Date },
-  reviewComment: { type: String, trim: true },
+  rejectionReason: { type: String, trim: true, minlength: 3, maxlength: 500 },
   postedMovementId: { type: Schema.Types.ObjectId, ref: 'StockMovement' },
   postedAt: { type: Date },
 }, { collection: 'stockAdjustments', timestamps: true });
@@ -26,8 +26,9 @@ stockAdjustmentSchema.pre('validate', function () {
   if (this.approvalStatus === 'APPROVED' && (!this.approvedBy || !this.approvedAt)) {
     this.invalidate('approvalStatus', 'Approved adjustments require approver and approval date');
   }
-  if (this.approvalStatus === 'REJECTED' && (!this.rejectedBy || !this.rejectedAt)) {
-    this.invalidate('approvalStatus', 'Rejected adjustments require reviewer and rejection date');
+  if (this.approvalStatus === 'REJECTED' &&
+      (!this.rejectedBy || !this.rejectedAt || !this.rejectionReason)) {
+    this.invalidate('approvalStatus', 'Rejected adjustments require a reviewer and rejection reason');
   }
   if (this.postedMovementId && this.approvalStatus !== 'APPROVED') {
     this.invalidate('postedMovementId', 'Only approved adjustments may be posted');
