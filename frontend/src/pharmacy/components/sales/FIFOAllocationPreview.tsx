@@ -1,124 +1,132 @@
 
-import { mockBatches, type MockBatch } from "./mockData";
+import { useEffect, useState } from "react";
 
-type Props = {
-  medicine: string;
+interface Allocation {
+  batchId: string;
   quantity: number;
-};
+  unitPrice: number;
+}
 
-type BatchAllocation = MockBatch & { allocated: number };
+interface Preview {
+  allocations: Allocation[];
+  requestedQuantity: number;
+  previewOnly: boolean;
+}
+
+interface Props {
+  pharmacyId: string;
+  token: string;
+  medicineId: string;
+  quantity: number;
+}
+
+const API_BASE = (
+  import.meta.env.VITE_API_URL || ""
+).replace(/\/$/, "");
 
 export default function FIFOAllocationPreview({
-  medicine,
-  quantity,
+  pharmacyId,
+  token,
+  medicineId,
+  quantity
 }: Props) {
-  if (!medicine || quantity <= 0 || !Number.isInteger(quantity)) {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (
+      !pharmacyId ||
+      !token ||
+      !medicineId ||
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0
+    ) return;
+
+    const controller = new AbortController();
+
+    const fetchPreview = async () => {
+      try {
+        const params = new URLSearchParams({
+          medicineId,
+          quantity: String(quantity)
+        });
+
+        const response = await fetch(
+          `${API_BASE}/api/v1/pharmacies/${pharmacyId}/sales/preview?${params}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`
+            },
+            signal: controller.signal
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.message || "Preview failed");
+        }
+
+        if (!controller.signal.aborted) {
+          setPreview(result.data);
+          setError("");
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setPreview(null);
+          setError(
+            err instanceof Error ? err.message : "Preview failed"
+          );
+        }
+      }
+    };
+
+    void fetchPreview();
+
+    return () => controller.abort();
+  }, [pharmacyId, token, medicineId, quantity]);
+
+  // Do not display stale allocation data when inputs change.
+  if (!medicineId || quantity <= 0 || !pharmacyId || !token) {
     return null;
   }
 
-  const today = new Date();
-
-  const eligibleBatches: MockBatch[] = mockBatches
-    .filter(
-      (batch: MockBatch) =>
-        batch.medicine === medicine &&
-        batch.status === "AVAILABLE" &&
-        batch.quantityAvailable > 0 &&
-        new Date(`${batch.expiryDate}T23:59:59`) >= today
-    )
-    .sort(
-      (a: MockBatch, b: MockBatch) =>
-        a.receivedDate.localeCompare(b.receivedDate) ||
-        a.batchId.localeCompare(b.batchId)
-    );
-
-  const allocations: BatchAllocation[] = eligibleBatches
-    .map((batch: MockBatch, index: number) => {
-      const usedBefore = eligibleBatches
-        .slice(0, index)
-        .reduce((total: number, previous: MockBatch) => {
-          return total + previous.quantityAvailable;
-        }, 0);
-
-      const allocated = Math.min(
-        batch.quantityAvailable,
-        Math.max(0, quantity - usedBefore)
-      );
-
-      return {
-        ...batch,
-        allocated,
-      };
-    })
-    .filter((batch): batch is BatchAllocation => batch.allocated > 0);
-
-  const totalAllocated = allocations.reduce(
-    (total: number, batch: BatchAllocation) => total + batch.allocated,
-    0
-  );
-
-  const remaining = quantity - totalAllocated;
-
   return (
-    <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5">
-      <h3 className="text-lg font-semibold text-emerald-900">
+    <div className="mt-5 rounded-xl border bg-emerald-50 p-4">
+      <h3 className="font-semibold text-emerald-900">
         FIFO Batch Allocation Preview
       </h3>
 
       <p className="mt-1 text-sm text-gray-600">
-        Medicine: {medicine} | Requested: {quantity}
+        Preview only — no stock deducted or reserved.
       </p>
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+      {error && (
+        <p className="mt-3 text-sm text-red-600">{error}</p>
+      )}
+
+      {preview && !error && (
+        <table className="mt-4 w-full text-left text-sm">
           <thead>
-            <tr className="border-b border-emerald-200">
-              <th className="p-3">Batch</th>
-              <th className="p-3">Received Date</th>
-              <th className="p-3">Available</th>
-              <th className="p-3">Allocated</th>
+            <tr>
+              <th className="p-2">Batch ID</th>
+              <th className="p-2">Allocated Qty</th>
+              <th className="p-2">Retail Price</th>
             </tr>
           </thead>
-
           <tbody>
-            {allocations.map((batch) => (
-              <tr key={batch.batchId} className="border-b">
-                <td className="p-3">{batch.batchId}</td>
-                <td className="p-3">{batch.receivedDate}</td>
-                <td className="p-3">{batch.quantityAvailable}</td>
-                <td className="p-3 font-semibold">
-                  {batch.allocated}
+            {preview.allocations.map(item => (
+              <tr key={item.batchId} className="border-t">
+                <td className="p-2">{item.batchId}</td>
+                <td className="p-2">{item.quantity}</td>
+                <td className="p-2">
+                  LKR {item.unitPrice.toFixed(2)}
                 </td>
               </tr>
             ))}
-
-            {allocations.length === 0 && (
-              <tr>
-                <td
-                  colSpan={4}
-                  className="p-4 text-center text-gray-500"
-                >
-                  No eligible batches available.
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
-      </div>
-
-      {remaining > 0 ? (
-        <p className="mt-4 text-sm font-medium text-red-600">
-          Insufficient stock! Short by {remaining} units.
-        </p>
-      ) : (
-        <p className="mt-4 text-sm font-medium text-emerald-700">
-          All {quantity} units can be allocated successfully.
-        </p>
       )}
-
-      <p className="mt-2 text-xs text-gray-500">
-        Demo preview only. No actual stock is deducted.
-      </p>
     </div>
   );
 }
