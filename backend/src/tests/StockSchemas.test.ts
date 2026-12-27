@@ -23,6 +23,14 @@ test('StockAdjustment requires nonzero quantity and approver for APPROVED', asyn
   await assert.rejects(() => new StockAdjustment({ ...draft, quantityDelta: 0 }).validate());
   await assert.rejects(() => new StockAdjustment({ ...draft, approvalStatus: 'APPROVED' }).validate());
   await new StockAdjustment({ ...draft, approvalStatus: 'APPROVED', approvedBy: id(), approvedAt: new Date() }).validate();
+  await assert.rejects(() => new StockAdjustment({ ...draft, approvalStatus: 'REJECTED' }).validate());
+  await new StockAdjustment({
+    ...draft,
+    approvalStatus: 'REJECTED',
+    rejectedBy: id(),
+    rejectedAt: new Date(),
+    rejectionReason: 'Count evidence was incomplete'
+  }).validate();
 });
 
 test('PublicAvailabilitySnapshot stores no exact stock quantity', async () => {
