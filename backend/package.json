@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "seed:admin": "node dist/scripts/seedAdmin.js",
     "seed:admin:dev": "ts-node-dev --transpile-only src/scripts/seedAdmin.ts",
+    "seed:staging": "node dist/scripts/seedStagingDemo.js",
     "test": "npm run build && node --test dist/tests/*.test.js"
   },
   "keywords": [],

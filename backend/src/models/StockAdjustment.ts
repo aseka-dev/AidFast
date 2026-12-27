@@ -4,11 +4,15 @@ const stockAdjustmentSchema = new Schema({
   pharmacyId: { type: Schema.Types.ObjectId, ref: 'Pharmacy', required: true },
   batchId: { type: Schema.Types.ObjectId, ref: 'Batch', required: true },
   adjustmentNumber: { type: String, required: true, trim: true },
-  adjustmentType: { type: String, required: true, trim: true, maxlength: 60 },
-  quantityDelta: { type: Number, required: true, validate: { validator: (n: number) => Number.isSafeInteger(n) && n !== 0, message: 'Adjustment must be a non-zero safe integer' } },
-  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 500 },
+  adjustmentType: { type: String, required: true, trim: true },
+  quantityDelta: { type: Number, required: true, validate: {
+    validator: (n: number) => Number.isSafeInteger(n) && n !== 0,
+    message: 'Adjustment must be a non-zero safe integer'
+  } },
+  reason: { type: String, required: true, trim: true, minlength: 3 },
   approvalStatus: { type: String, enum: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'], required: true, default: 'DRAFT' },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  submittedAt: { type: Date },
   approvedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   approvedAt: { type: Date },
   rejectedBy: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -34,6 +38,5 @@ stockAdjustmentSchema.pre('validate', function () {
 stockAdjustmentSchema.index({ pharmacyId: 1, adjustmentNumber: 1 }, { unique: true });
 stockAdjustmentSchema.index({ pharmacyId: 1, batchId: 1, createdAt: -1 });
 
-// IMPORTANT: APPROVED means approved, not necessarily posted. Service must atomically
-// create StockMovement once and set postedMovementId, using a stable idempotency key.
+// Approved does not mean posted. Only CentralStockPostingService may change Batch.currentQuantity.
 export default mongoose.model('StockAdjustment', stockAdjustmentSchema);

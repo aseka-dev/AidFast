@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import MedicineCatalog from '../models/MedicineCatalog';
 import PharmacyMedicine from '../models/PharmacyMedicine';
-import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
 import requirePermission from '../middleware/permissionMiddleware';
 import { PERMISSIONS } from '../config/permissions';
+import { refreshPublicAvailabilitySnapshot } from '../services/availabilitySnapshotService';
 
 // Mounted with authenticate + requireSelectedPharmacy + matchPharmacyParam in server.ts.
 const router = Router({ mergeParams: true });
@@ -193,10 +193,7 @@ router.patch('/:medicineId/visibility', requirePermission(PERMISSIONS.CATALOG_UP
       { pharmacyId: pharmacyId(req), medicineId, status: 'ACTIVE' },
       { $set: { isPubliclyVisible: parsed.data.isPubliclyVisible } }, { new: true, runValidators: true });
     if (!link) { res.status(404).json({ success: false, message: 'Medicine not found in pharmacy' }); return; }
-    await PublicAvailabilitySnapshot.updateOne(
-      { pharmacyId: pharmacyId(req), medicineId },
-      { $set: { isPubliclyVisible: parsed.data.isPubliclyVisible } }
-    ); // Does not create an availability status; Member 6 maintains the snapshot.
+    await refreshPublicAvailabilitySnapshot(pharmacyId(req), medicineId);
     res.json({ success: true, data: link });
   } catch (error) { failed(res, error); }
 });
@@ -237,6 +234,7 @@ router.patch('/:medicineId', requirePermission(PERMISSIONS.CATALOG_UPDATE), asyn
     if (minimumStockLevel !== undefined) {
       link.minimumStockLevel = minimumStockLevel;
       await link.save();
+      await refreshPublicAvailabilitySnapshot(pharmacyId(req), medicineId);
     }
     res.json({ success: true, data: await MedicineCatalog.findById(medicineId), pharmacySettings: link });
   } catch (error) { failed(res, error); }
@@ -250,8 +248,7 @@ router.delete('/:medicineId', requirePermission(PERMISSIONS.CATALOG_UPDATE), asy
       { pharmacyId: pharmacyId(req), medicineId, status: 'ACTIVE' },
       { $set: { status: 'INACTIVE', isPubliclyVisible: false } }, { new: true });
     if (!link) { res.status(404).json({ success: false, message: 'Medicine not found in pharmacy' }); return; }
-    await PublicAvailabilitySnapshot.updateOne({ pharmacyId: pharmacyId(req), medicineId },
-      { $set: { isPubliclyVisible: false } });
+    await refreshPublicAvailabilitySnapshot(pharmacyId(req), medicineId);
     res.json({ success: true, message: 'Medicine archived for this pharmacy; history preserved' });
   } catch (error) { failed(res, error); }
 });
