@@ -45,7 +45,7 @@ test('status projection excludes blocked quarantined and expired lots', () => {
   const result = createPublicAvailabilityProjection(lots,'p1','m1',10,true,today);
   assert.equal(result.availabilityStatus,'LOW_AVAILABILITY');
   assert.equal(result.isPubliclyVisible,true);
-  assert.equal(Object.hasOwn(result,'quantity'),false);
+  assert.equal(Object.prototype.hasOwnProperty.call(result, 'quantity'), false);
 });
 test('public availability 0 is OUT_OF_STOCK', () => {
   const result = createPublicAvailabilityProjection([lot(50,'BLOCKED')],'p1','m1',10,true,today);
