@@ -23,6 +23,7 @@ import safetyRoutes from './routes/safetyRoutes';
 
 import medicineRoutes from './routes/medicineRoutes';
 import batchRoutes from './routes/batchRoutes';
+import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 
 import salesRoutes from './routes/salesRoutes';
 import returnsRoutes from './routes/returnsRoutes';
@@ -146,6 +147,11 @@ app.use(
   requireSelectedPharmacy,
   matchPharmacyParam,
   batchRoutes
+);
+
+app.use(
+  '/api/v1/pharmacies/:pharmacyId/stock-adjustments',
+  stockAdjustmentRoutes
 );
 
 app.use((_req, res) => {
