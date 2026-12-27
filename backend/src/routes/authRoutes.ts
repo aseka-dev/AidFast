@@ -10,6 +10,8 @@ import {
 } from '../controllers/authController';
 
 import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
+import requirePermission from '../middleware/permissionMiddleware';
+import { PERMISSIONS } from '../config/permissions';
 
 const router = Router();
 
@@ -43,6 +45,7 @@ router.get(
     '/audit-logs',
     authenticate,
     requireSelectedPharmacy,
+    requirePermission(PERMISSIONS.SETTINGS_MANAGE),
     getAuditLogs
 );
 
