@@ -86,9 +86,7 @@ router.get(
   getSaleById
 );
 
-// Day 9 - Complete sale
-// Remains disabled in the controller until
-// atomic stock posting is implemented.
+// Complete sale with FIFO allocation and atomic stock posting.
 router.post(
   "/:id/complete",
   requirePermission(PERMISSIONS.SALES_CREATE),

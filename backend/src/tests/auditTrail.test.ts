@@ -9,6 +9,7 @@ import mongoose from 'mongoose';
 import grnRoutes from '../routes/grnRoutes';
 import salesRoutes from '../routes/salesRoutes';
 import returnsRoutes from '../routes/returnsRoutes';
+import stockAdjustmentRoutes from '../routes/stockAdjustmentRoutes';
 import safetyRoutes from '../routes/safetyRoutes';
 
 // Models
@@ -23,9 +24,13 @@ import Supplier from '../models/Supplier';
 import Batch from '../models/Batch';
 import Sale from '../models/Sale';
 import SaleItem from '../models/SaleItem';
+import StockAdjustment from '../models/StockAdjustment';
 
 // Services
 import { stockPostingService } from '../services/stockPostingService';
+import * as salesService from '../services/salesService';
+import * as returnsService from '../services/returnsService';
+import * as stockAdjustmentService from '../services/stockAdjustmentService';
 import errorHandler from '../middleware/errorHandler';
 
 const newId = () => new mongoose.Types.ObjectId().toString();
@@ -133,6 +138,7 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
             permissions: [
                 'grn:read', 'grn:create', 'grn:submit', 'grn:verify', 'grn:confirm',
                 'sales:read', 'sales:create',
+                'inventory:read', 'inventory:adjust',
                 'returns:read', 'returns:create', 'returns:approve',
                 'safety:read', 'safety:create', 'safety:verify', 'safety:action'
             ]
@@ -143,6 +149,7 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
             name: 'STAFF',
             permissions: [
                 'grn:read', 'grn:create',
+                'inventory:read',
                 'sales:read', 'sales:create',
                 'returns:read', 'returns:create',
                 'safety:read'
@@ -344,6 +351,7 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
     app.use('/api/v1/pharmacies/:pharmacyId/grns', grnRoutes);
     app.use('/api/v1/pharmacies/:pharmacyId/sales', salesRoutes);
     app.use('/api/v1/pharmacies/:pharmacyId/returns', returnsRoutes);
+    app.use('/api/v1/pharmacies/:pharmacyId/stock-adjustments', stockAdjustmentRoutes);
     app.use('/api/v1', safetyRoutes);
 
     app.use(errorHandler);
@@ -417,9 +425,14 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
         assert.equal(String(latest.userId), String(staffUserId));
     });
 
-    await t.test('TC-AUD-04: Completing a sale dispensing records SALE_COMPLETED audit event', async () => {
+    await t.test('TC-AUD-04: Completing a sale dispensing records SALE_COMPLETED audit event', async (t) => {
         const initialCount = auditEvents.length;
         const testSaleId = newId();
+        t.mock.method(salesService, 'completeSaleService', async () => ({
+            _id: testSaleId,
+            saleNumber: 'SALE-AUDIT-1',
+            status: 'COMPLETED'
+        } as Awaited<ReturnType<typeof salesService.completeSaleService>>));
 
         const res = await request(`/api/v1/pharmacies/${pharmacyA}/sales/${testSaleId}/complete`, 'POST', {}, staffToken);
         assert.equal(res.status, 200);
@@ -434,13 +447,22 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
     // =========================================================================
     // 3. RETURNS AUDIT TRAIL
     // =========================================================================
-    await t.test('TC-AUD-05: Creating a return draft records RETURN_CREATED audit event', async () => {
+    await t.test('TC-AUD-05: Creating a return draft records RETURN_CREATED audit event', async (t) => {
         const initialCount = auditEvents.length;
+        const returnId = newId();
+        t.mock.method(returnsService, 'createReturnService', async () => ({
+            _id: returnId,
+            returnNumber: 'RET-AUDIT-1',
+            returnType: 'CUSTOMER_RETURN',
+            reason: 'Patient adverse reaction reported',
+            status: 'PENDING'
+        } as Awaited<ReturnType<typeof returnsService.createReturnService>>));
 
         const res = await request(`/api/v1/pharmacies/${pharmacyA}/returns`, 'POST', {
-            returnType: 'customer',
+            returnType: 'CUSTOMER_RETURN',
+            saleId: newId(),
             reason: 'Patient adverse reaction reported',
-            items: [{ medicineId, quantity: 1, disposition: 'QUARANTINE' }]
+            items: [{ saleItemAllocationId: newId(), quantity: 1, disposition: 'QUARANTINE' }]
         }, staffToken);
 
         assert.equal(res.status, 201);
@@ -453,12 +475,18 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
         assert.match(latest.description, /adverse reaction/i);
     });
 
-    await t.test('TC-AUD-06: Confirming a return records RETURN_CONFIRMED audit event', async () => {
+    await t.test('TC-AUD-06: Confirming a return records RETURN_CONFIRMED audit event', async (t) => {
         const initialCount = auditEvents.length;
         const returnId = newId();
+        t.mock.method(returnsService, 'confirmReturnService', async () => ({
+            _id: returnId,
+            returnNumber: 'RET-AUDIT-2',
+            status: 'APPROVED'
+        } as Awaited<ReturnType<typeof returnsService.confirmReturnService>>));
 
         const res = await request(`/api/v1/pharmacies/${pharmacyA}/returns/${returnId}/confirm`, 'POST', {
-            disposition: 'RESTOCK_APPROVED'
+            decision: 'APPROVE',
+            dispositions: {}
         }, pharmacistToken);
 
         assert.equal(res.status, 200);
@@ -468,7 +496,7 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
         assert.equal(latest.action, 'RETURN_CONFIRMED');
         assert.equal(latest.entity, 'Return');
         assert.equal(String(latest.entityId), String(returnId));
-        assert.match(latest.description, /RESTOCK_APPROVED/);
+        assert.match(latest.description, /Approved return/);
     });
 
     // =========================================================================
@@ -557,5 +585,58 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
         const resReturns = await request(`/api/v1/pharmacies/${pharmacyB}/returns`, 'GET', undefined, staffToken);
         assert.equal(resReturns.status, 403);
         assert.equal(resReturns.body.code, 'CROSS_PHARMACY_ACCESS_DENIED');
+
+        const resAdjustments = await request(
+            `/api/v1/pharmacies/${pharmacyB}/stock-adjustments`,
+            'GET',
+            undefined,
+            staffToken
+        );
+        assert.equal(resAdjustments.status, 403);
+        assert.equal(resAdjustments.body.code, 'CROSS_PHARMACY_ACCESS_DENIED');
+    });
+
+    await t.test('TC-AUD-12: Stock adjustment requests are audited and staff cannot create them', async (t) => {
+        const initialCount = auditEvents.length;
+        const adjustmentId = newId();
+        t.mock.method(stockAdjustmentService, 'createStockAdjustment', async () => new StockAdjustment({
+            _id: adjustmentId,
+            pharmacyId: pharmacyA,
+            batchId,
+            createdBy: pharmacistUserId,
+            adjustmentNumber: 'ADJ-AUDIT-1',
+            adjustmentType: 'STOCK_COUNT',
+            quantityDelta: -2,
+            reason: 'Physical count discrepancy',
+            approvalStatus: 'PENDING'
+        }));
+
+        const body = {
+            batchId,
+            adjustmentType: 'STOCK_COUNT',
+            quantityDelta: -2,
+            reason: 'Physical count discrepancy'
+        };
+        const denied = await request(
+            `/api/v1/pharmacies/${pharmacyA}/stock-adjustments`,
+            'POST',
+            body,
+            staffToken
+        );
+        assert.equal(denied.status, 403);
+        assert.equal(auditEvents.length, initialCount);
+
+        const created = await request(
+            `/api/v1/pharmacies/${pharmacyA}/stock-adjustments`,
+            'POST',
+            body,
+            pharmacistToken
+        );
+        assert.equal(created.status, 201);
+        assert.equal(auditEvents.length, initialCount + 1);
+        const latest = auditEvents[auditEvents.length - 1];
+        assert.equal(latest.action, 'STOCK_ADJUSTMENT_CREATED');
+        assert.equal(latest.entity, 'StockAdjustment');
+        assert.equal(String(latest.entityId), adjustmentId);
     });
 });
