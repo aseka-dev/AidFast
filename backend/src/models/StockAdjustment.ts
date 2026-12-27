@@ -4,13 +4,16 @@ const stockAdjustmentSchema = new Schema({
   pharmacyId: { type: Schema.Types.ObjectId, ref: 'Pharmacy', required: true },
   batchId: { type: Schema.Types.ObjectId, ref: 'Batch', required: true },
   adjustmentNumber: { type: String, required: true, trim: true },
-  adjustmentType: { type: String, required: true, trim: true }, // e.g. STOCK_COUNT, DATA_CORRECTION
+  adjustmentType: { type: String, required: true, trim: true, maxlength: 60 },
   quantityDelta: { type: Number, required: true, validate: { validator: (n: number) => Number.isSafeInteger(n) && n !== 0, message: 'Adjustment must be a non-zero safe integer' } },
-  reason: { type: String, required: true, trim: true, minlength: 3 },
+  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 500 },
   approvalStatus: { type: String, enum: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'], required: true, default: 'DRAFT' },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   approvedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   approvedAt: { type: Date },
+  rejectedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  rejectedAt: { type: Date },
+  rejectionReason: { type: String, trim: true, minlength: 3, maxlength: 500 },
   postedMovementId: { type: Schema.Types.ObjectId, ref: 'StockMovement' },
   postedAt: { type: Date },
 }, { collection: 'stockAdjustments', timestamps: true });
@@ -18,6 +21,10 @@ const stockAdjustmentSchema = new Schema({
 stockAdjustmentSchema.pre('validate', function () {
   if (this.approvalStatus === 'APPROVED' && (!this.approvedBy || !this.approvedAt)) {
     this.invalidate('approvalStatus', 'Approved adjustments require approver and approval date');
+  }
+  if (this.approvalStatus === 'REJECTED' &&
+      (!this.rejectedBy || !this.rejectedAt || !this.rejectionReason)) {
+    this.invalidate('approvalStatus', 'Rejected adjustments require a reviewer and rejection reason');
   }
   if (this.postedMovementId && this.approvalStatus !== 'APPROVED') {
     this.invalidate('postedMovementId', 'Only approved adjustments may be posted');

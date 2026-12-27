@@ -12,6 +12,8 @@ export interface IGRNItem extends Document {
   receivedQuantity: number;
   damagedQuantity: number;
   returnedQuantity: number;
+  pendingSupplierReturnQuantity: number;
+  returnedSupplierQuantity: number;
   rejectedQuantity: number;
   acceptedQuantity: number;
   rejectionReason?: string;
@@ -75,6 +77,18 @@ const grnItemSchema = new Schema<IGRNItem>(
       default: 0,
       min: 0,
     },
+    pendingSupplierReturnQuantity: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
+    returnedSupplierQuantity: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
     rejectedQuantity: {
       type: Number,
       default: 0,
@@ -118,6 +132,16 @@ grnItemSchema.pre("validate", function () {
   }
 
   this.acceptedQuantity = received - rejected;
+  if (
+    (this.pendingSupplierReturnQuantity ?? 0) +
+      (this.returnedSupplierQuantity ?? 0) >
+    this.acceptedQuantity
+  ) {
+    this.invalidate(
+      "returnedSupplierQuantity",
+      "Pending and completed supplier returns cannot exceed accepted quantity."
+    );
+  }
 });
 
 grnItemSchema.index({

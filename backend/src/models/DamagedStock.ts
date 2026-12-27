@@ -2,6 +2,7 @@
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IDamagedStock extends Document {
+  pharmacyId: mongoose.Types.ObjectId;
   medicineId: mongoose.Types.ObjectId;
   batchId: mongoose.Types.ObjectId;
   quantity: number;
@@ -17,9 +18,14 @@ export interface IDamagedStock extends Document {
 
 const DamagedStockSchema = new Schema<IDamagedStock>(
   {
+    pharmacyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Pharmacy",
+      required: true
+    },
     medicineId: {
       type: Schema.Types.ObjectId,
-      ref: "Medicine",
+      ref: "MedicineCatalog",
       required: true
     },
 
@@ -149,10 +155,9 @@ DamagedStockSchema.pre("validate", function () {
 });
 
 // Indexes for faster searching
-DamagedStockSchema.index({ medicineId: 1 });
-DamagedStockSchema.index({ batchId: 1 });
-DamagedStockSchema.index({ status: 1 });
-DamagedStockSchema.index({ recordedDate: -1 });
+DamagedStockSchema.index({ pharmacyId: 1, medicineId: 1, recordedDate: -1 });
+DamagedStockSchema.index({ pharmacyId: 1, batchId: 1, status: 1 });
+DamagedStockSchema.index({ pharmacyId: 1, status: 1, recordedDate: -1 });
 
 const DamagedStock = mongoose.model<IDamagedStock>(
   "DamagedStock",

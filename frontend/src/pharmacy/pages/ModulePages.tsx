@@ -2,10 +2,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-const BlankModule: React.FC = () => <div className="p-6" />;
-
 export { default as MedicinesPage } from './MedicinesPage';
-export const InventoryPage: React.FC = BlankModule;
+export { default as InventoryPage } from './InventoryPage';
 
 export const PurchasingPage: React.FC = () => (
   <div className="space-y-6 p-6">
@@ -34,6 +32,8 @@ export const PurchasingPage: React.FC = () => (
     </div>
   </div>
 );
+
+const BlankModule: React.FC = () => <div className="p-6" />;
 
 export const TransactionsPage: React.FC = BlankModule;
 export const AlertsPage: React.FC = BlankModule;
