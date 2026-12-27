@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate } from '../middleware/authMiddleware';
+import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
 import requirePermission from '../middleware/permissionMiddleware';
 import matchPharmacyParam from '../middleware/matchPharmacyParam';
 import {
@@ -15,13 +15,13 @@ import {
 const router = Router();
 const base = '/pharmacies/:pharmacyId';
 
-router.get(`${base}/alerts`, authenticate, matchPharmacyParam, requirePermission('alerts:read'), listAlerts);
-router.get(`${base}/alerts/summary`, authenticate, matchPharmacyParam, requirePermission('alerts:read'), getAlertSummary);
-router.patch(`${base}/alerts/:alertId/acknowledge`, authenticate, matchPharmacyParam, requirePermission('alerts:update'), acknowledgeAlert);
-router.patch(`${base}/alerts/:alertId/resolve`, authenticate, matchPharmacyParam, requirePermission('alerts:update'), resolveAlert);
-router.post(`${base}/alerts/recompute`, authenticate, matchPharmacyParam, requirePermission('alerts:update'), recomputeAlerts);
+router.get(`${base}/alerts`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:read'), listAlerts);
+router.get(`${base}/alerts/summary`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:read'), getAlertSummary);
+router.patch(`${base}/alerts/:alertId/acknowledge`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:update'), acknowledgeAlert);
+router.patch(`${base}/alerts/:alertId/resolve`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:update'), resolveAlert);
+router.post(`${base}/alerts/recompute`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:update'), recomputeAlerts);
 
-router.get(`${base}/notifications`, authenticate, matchPharmacyParam, requirePermission('alerts:read'), listNotifications);
-router.patch(`${base}/notifications/:notificationId/read`, authenticate, matchPharmacyParam, requirePermission('alerts:read'), markNotificationRead);
+router.get(`${base}/notifications`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:read'), listNotifications);
+router.patch(`${base}/notifications/:notificationId/read`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('alerts:read'), markNotificationRead);
 
 export default router;

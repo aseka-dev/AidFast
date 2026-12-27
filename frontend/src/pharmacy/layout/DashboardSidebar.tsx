@@ -28,6 +28,7 @@ interface DashboardSidebarProps {
   };
   pharmacyName?: string;
   onSignOut?: () => void;
+  onPharmacySwitched?: (pharmacyName: string) => void;
 }
 
 type RoleKey = 'ADMIN' | 'PHARMACIST' | 'STAFF' | 'VERIFIER';
@@ -48,7 +49,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
     initials: 'SA'
   },
   pharmacyName = 'Greenway Community Pharmacy',
-  onSignOut
+  onSignOut,
+  onPharmacySwitched
 }) => {
   const { currentPharmacy } = useAuth();
 
@@ -198,7 +200,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           )}
         </div>
         {/* Pharmacy Tenant Switcher */}
-        <PharmacySwitcher variant="sidebar" />
+        <PharmacySwitcher variant="sidebar" onSwitched={onPharmacySwitched} />
       </div>
 
       {/* Navigation Sections */}

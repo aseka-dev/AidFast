@@ -1,0 +1,20 @@
+# Dependencies & Build Outputs
+node_modules
+dist
+dist-ssr
+
+# Environment files & local secrets (templates allowed)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+
+# Logs & OS artifacts
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
