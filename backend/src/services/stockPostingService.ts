@@ -5,8 +5,9 @@ import StockAdjustment from '../models/StockAdjustment';
 import GrnItem from '../models/GrnItem';
 import Grn from '../models/Grn';
 import type { StockPostingCommand, StockPostingResult, IStockPostingService } from '../contracts/stockPosting';
-import { isEligibleLot } from './eligibleStock';
+import { isEligibleLot, colomboToday } from './eligibleStock';
 import { calculateNewQuantity, samePosting, StockPostingError, validateStockPostingCommand } from './stockPostingRules';
+import { refreshPublicAvailabilitySnapshot } from './availabilitySnapshotService';
 
 const isDuplicateKey = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
@@ -112,7 +113,15 @@ export class CentralStockPostingService implements IStockPostingService {
 
           let nextStatus = batch.batchStatus;
           if (after === 0 && batch.batchStatus === 'ACTIVE') nextStatus = 'DEPLETED';
-          if (after > 0 && batch.batchStatus === 'DEPLETED' && command.quantityDelta > 0) nextStatus = 'ACTIVE';
+          if (
+            after > 0 &&
+            batch.batchStatus === 'DEPLETED' &&
+            command.quantityDelta > 0 &&
+            ['CLEAR', 'RESOLVED'].includes(batch.safetyStatus) &&
+            batch.expiryDate.toISOString().slice(0, 10) >= colomboToday(new Date())
+          ) {
+            nextStatus = 'ACTIVE';
+          }
 
           const updated = await Batch.findOneAndUpdate(
             { _id: batch._id, pharmacyId: command.pharmacyId, medicineId: command.medicineId, currentQuantity: before },
@@ -138,6 +147,12 @@ export class CentralStockPostingService implements IStockPostingService {
             );
             if (adjustmentUpdate.modifiedCount !== 1) throw new StockPostingError('Adjustment was already posted', 409);
           }
+     
+          await refreshPublicAvailabilitySnapshot(
+            command.pharmacyId,
+            command.medicineId,
+            session
+          );
 
           return {
             movementId: str(movement._id), batchId: command.batchId,
