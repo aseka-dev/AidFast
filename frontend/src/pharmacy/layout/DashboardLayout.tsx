@@ -29,6 +29,12 @@ export const DashboardLayout: React.FC = () => {
     navigate('/login', { replace: true });
   };
 
+  // Clear tenant-specific detail views and stale component state after switching branches.
+  const handlePharmacySwitched = () => {
+    setMobileSidebarOpen(false);
+    navigate('/dashboard', { replace: true });
+  };
+
   return (
     <div className="flex h-screen bg-[#f8fafc] overflow-hidden">
       
@@ -38,6 +44,7 @@ export const DashboardLayout: React.FC = () => {
           user={currentUser}
           pharmacyName={currentPharmacyName}
           onSignOut={handleSignOut}
+          onPharmacySwitched={handlePharmacySwitched}
         />
       </div>
 
@@ -55,6 +62,7 @@ export const DashboardLayout: React.FC = () => {
               user={currentUser}
               pharmacyName={currentPharmacyName}
               onSignOut={handleSignOut}
+              onPharmacySwitched={handlePharmacySwitched}
             />
           </div>
         </div>
@@ -69,11 +77,12 @@ export const DashboardLayout: React.FC = () => {
           userInitials={currentUser.initials}
           userName={currentUser.name}
           userRole={currentUser.role}
+          onPharmacySwitched={handlePharmacySwitched}
         />
 
         {/* Page Content Body */}
         <main className="flex-1 overflow-y-auto bg-[#f8fafc]">
-          <Outlet />
+          <Outlet key={currentPharmacy?.pharmacyId || 'no-pharmacy'} />
         </main>
       </div>
 
