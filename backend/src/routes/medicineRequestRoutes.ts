@@ -5,12 +5,15 @@ import type {
 } from '../dto/community.dto';
 
 import {
-    medicineRequestSubmissionLimit
+    medicineRequestSubmissionLimit,
+    medicineRequestTrackingLimit
 } from '../middleware/publicRequestRateLimit';
 
 import {
-    submitMedicineRequest as saveMedicineRequest
+    submitMedicineRequest as saveMedicineRequest,
+    trackMedicineRequest
 } from '../services/medicineRequestService';
+
 
 const router = Router();
 
@@ -141,11 +144,66 @@ if (
         });
     }
 };
+// POST /api/v1/public/medicine-requests/track
+const trackPublicMedicineRequest: RequestHandler = async (req, res) => {
+    const { requestReference, trackingToken } = req.body ?? {};
+
+    // Validate tracking credentials
+    if (
+        typeof requestReference !== 'string' ||
+        typeof trackingToken !== 'string' ||
+        !requestReference.trim() ||
+        !trackingToken.trim()
+    ) {
+        res.status(400).json({
+            success: false,
+            message: 'Request reference and tracking token are required'
+        });
+        return;
+    }
+
+    try {
+        const result = await trackMedicineRequest(
+            requestReference.trim(),
+            trackingToken.trim()
+        );
+
+        // Use the same response for unknown references and invalid tokens.
+        if (!result) {
+            res.status(404).json({
+                success: false,
+                message: 'Invalid request reference or tracking token'
+            });
+            return;
+        }
+
+        res.status(200).json({
+            success: true,
+            data: result
+        });
+    } catch (error) {
+        console.error(
+            'Medicine request tracking failed:',
+            error instanceof Error ? error.message : 'Unknown error'
+        );
+
+        res.status(500).json({
+            success: false,
+            message: 'Unable to retrieve medicine request status'
+        });
+    }
+};
 
 router.post(
     '/',
     medicineRequestSubmissionLimit,
     submitMedicineRequest
+);
+// Public medicine request tracking
+router.post(
+    '/track',
+    medicineRequestTrackingLimit,
+    trackPublicMedicineRequest
 );
 
 export default router;
