@@ -10,6 +10,7 @@ import authRoutes from './routes/authRoutes';
 import pharmacyRoutes from './routes/pharmacyRoutes';
 import settingsRoutes from './routes/settingsRoutes';
 import userRoutes from './routes/userRoutes';
+import dashboardRoutes from './routes/dashboardRoutes';
 
 import supplierRoutes from './routes/supplierRoutes';
 import purchaseOrderRoutes from './routes/purchaseOrderRoutes';
@@ -76,6 +77,7 @@ app.get('/api/health', (req, res) => {
   // Alerts and Safety API (Member 5)
   app.use('/api/v1', alertRoutes);
   app.use('/api/v1', safetyRoutes);
+  app.use('/api/v1', dashboardRoutes);
  
  // Versioned aliases for platform routes
   app.use('/api/v1/auth', authRoutes);
