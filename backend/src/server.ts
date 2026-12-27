@@ -172,10 +172,7 @@ app.use(
   batchRoutes
 );
 
-app.use(
-  '/api/v1/pharmacies/:pharmacyId/stock-adjustments',
-  stockAdjustmentRoutes
-);
+
 
 app.use((_req, res) => {
     res.status(404).json({
