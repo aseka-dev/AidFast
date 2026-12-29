@@ -5,11 +5,13 @@ import dotenv from 'dotenv';
 import path from 'path';
 
 import connectDB from './config/db';
+import { assertRuntimeEnv } from './config/env';
 
 import authRoutes from './routes/authRoutes';
 import pharmacyRoutes from './routes/pharmacyRoutes';
 import settingsRoutes from './routes/settingsRoutes';
 import userRoutes from './routes/userRoutes';
+import dashboardRoutes from './routes/dashboardRoutes';
 
 import supplierRoutes from './routes/supplierRoutes';
 import purchaseOrderRoutes from './routes/purchaseOrderRoutes';
@@ -23,9 +25,13 @@ import safetyRoutes from './routes/safetyRoutes';
 
 import medicineRoutes from './routes/medicineRoutes';
 import batchRoutes from './routes/batchRoutes';
+import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 
 import salesRoutes from './routes/salesRoutes';
 import returnsRoutes from './routes/returnsRoutes';
+
+
+import inventoryStatusRoutes from './routes/inventoryStatusRoutes';
 
 import {
   authenticate,
@@ -75,6 +81,7 @@ app.get('/api/health', (req, res) => {
   // Alerts and Safety API (Member 5)
   app.use('/api/v1', alertRoutes);
   app.use('/api/v1', safetyRoutes);
+  app.use('/api/v1', dashboardRoutes);
  
  // Versioned aliases for platform routes
   app.use('/api/v1/auth', authRoutes);
@@ -83,6 +90,24 @@ app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/pharmacies/:pharmacyId/settings', settingsRoutes);
 app.use('/api/v1/users', userRoutes);
 
+
+// Member 2 — Stock Adjustment Management
+app.use(
+  '/api/v1/pharmacies/:pharmacyId/stock-adjustments',
+  authenticate,
+  requireSelectedPharmacy,
+  matchPharmacyParam,
+  stockAdjustmentRoutes
+);
+
+// Member 2 — Inventory Status and Availability
+app.use(
+  '/api/v1/pharmacies/:pharmacyId/inventory',
+  authenticate,
+  requireSelectedPharmacy,
+  matchPharmacyParam,
+  inventoryStatusRoutes
+);
 
  // Public Medicine Request API (Member 6)
 app.use(
@@ -148,6 +173,8 @@ app.use(
   batchRoutes
 );
 
+
+
 app.use((_req, res) => {
     res.status(404).json({
         success: false,
@@ -164,6 +191,7 @@ const PORT = Number(process.env.PORT) || 8080;
 // Start server
 const startServer = async () => {
     try {
+        assertRuntimeEnv();
         await connectDB();
 
         app.listen(PORT, "0.0.0.0" , () => {

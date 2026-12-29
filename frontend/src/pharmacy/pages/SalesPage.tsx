@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { API_BASE, authenticatedFetch } from "../../shared/api";
 
 import useAuth from "../../shared/context/useAuth";
 
-import { createDraftSale, getSaleHistory } from "../services/salesApi";
+import {
+  completeSale,
+  createDraftSale,
+  getSaleHistory
+} from "../services/salesApi";
 
 import FIFOAllocationPreview from "../components/sales/FIFOAllocationPreview";
 
@@ -13,42 +18,31 @@ type FormItem = DraftSaleItem & {
   medicineName: string;
 };
 
-const demoMedicines = [
-  {
-    id: "replace-with-real-medicine-id-1",
-    name: "Paracetamol 500mg",
-    price: 15,
-  },
-  {
-    id: "replace-with-real-medicine-id-2",
-    name: "Amoxicillin 500mg",
-    price: 45,
-  },
-  {
-    id: "replace-with-real-medicine-id-3",
-    name: "Salbutamol Inhaler 100mcg",
-    price: 850,
-  },
-];
-
-// Replace demoMedicines with M2's catalog API
-// before testing real database persistence.
+interface MedicineRecord {
+  _id: string;
+  medicineName: string;
+  brandTradeName?: string;
+}
 
 const SalesPage: React.FC = () => {
   const { token, currentPharmacy } = useAuth();
 
   const pharmacyId = currentPharmacy?.pharmacyId;
 
+  const [medicines, setMedicines] = useState<MedicineRecord[]>([]);
   const [medicineId, setMedicineId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [unitPrice, setUnitPrice] = useState(0);
   const [items, setItems] = useState<FormItem[]>([]);
   const [history, setHistory] = useState<SaleRecord[]>([]);
   const [saving, setSaving] = useState(false);
+  const [completingId, setCompletingId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [loadingMedicines, setLoadingMedicines] = useState(true);
 
-  const selectedMedicine = demoMedicines.find(
-    (medicine) => medicine.id === medicineId,
+  const selectedMedicine = medicines.find(
+    (medicine) => medicine._id === medicineId,
   );
 
   const loadHistory = useCallback(async () => {
@@ -68,27 +62,55 @@ const SalesPage: React.FC = () => {
     if (!pharmacyId || !token) return;
 
     let cancelled = false;
+    const controller = new AbortController();
 
-    const fetchHistory = async () => {
+    const fetchMedicines = async () => {
+      setLoadingMedicines(true);
       try {
-        const sales = await getSaleHistory(pharmacyId, token);
+        const root = `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}`;
+        const response = await authenticatedFetch(
+          `${root}/medicines?limit=50`,
+          { signal: controller.signal },
+          token
+        );
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "Unable to load pharmacy medicines");
+        }
+        if (!Array.isArray(result.data)) {
+          throw new Error("Medicine API returned an unexpected format");
+        }
 
         if (!cancelled) {
-          setHistory(sales);
+          setMedicines(result.data);
         }
       } catch (err) {
+        if (!cancelled && !controller.signal.aborted) {
+          setError(
+            err instanceof Error ? err.message : "Unable to load pharmacy medicines",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingMedicines(false);
+      }
+    };
+
+    void fetchMedicines();
+    getSaleHistory(pharmacyId, token)
+      .then((sales) => {
+        if (!cancelled) setHistory(sales);
+      })
+      .catch((err: unknown) => {
         if (!cancelled) {
           setError(
             err instanceof Error ? err.message : "Unable to load sale history",
           );
         }
-      }
-    };
-
-    void fetchHistory();
+      });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [pharmacyId, token]);
 
@@ -105,8 +127,12 @@ const SalesPage: React.FC = () => {
       return;
     }
 
-    if (selectedMedicine.price <= 0) {
-      setError("Invalid medicine price");
+    if (
+      !Number.isFinite(unitPrice) ||
+      unitPrice <= 0 ||
+      Math.round(unitPrice * 100) / 100 !== unitPrice
+    ) {
+      setError("Enter a valid unit price with no more than two decimal places");
       return;
     }
 
@@ -114,15 +140,16 @@ const SalesPage: React.FC = () => {
       ...previous,
       {
         id: crypto.randomUUID(),
-        medicineId: selectedMedicine.id,
-        medicineName: selectedMedicine.name,
+        medicineId: selectedMedicine._id,
+        medicineName: selectedMedicine.medicineName,
         quantity,
-        unitPrice: selectedMedicine.price,
+        unitPrice,
       },
     ]);
 
     setMedicineId("");
     setQuantity(1);
+    setUnitPrice(0);
   };
 
   const removeItem = (id: string) => {
@@ -167,6 +194,29 @@ const SalesPage: React.FC = () => {
       setError(err instanceof Error ? err.message : "Unable to save draft");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const finishSale = async (saleId: string) => {
+    if (!pharmacyId || !token) {
+      setError("Please sign in and select a pharmacy");
+      return;
+    }
+    if (!window.confirm("Complete this sale and deduct stock using FIFO?")) {
+      return;
+    }
+
+    setCompletingId(saleId);
+    setError("");
+    setMessage("");
+    try {
+      const sale = await completeSale(pharmacyId, token, saleId);
+      setMessage(`Sale ${sale.saleNumber} completed and stock was posted`);
+      await loadHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to complete sale");
+    } finally {
+      setCompletingId("");
     }
   };
 
@@ -215,12 +265,16 @@ const SalesPage: React.FC = () => {
               className="w-full rounded-lg border p-3"
             >
               <option value="">Select medicine</option>
-              {demoMedicines.map((medicine) => (
-                <option key={medicine.id} value={medicine.id}>
-                  {medicine.name}
+              {medicines.map((medicine) => (
+                <option key={medicine._id} value={medicine._id}>
+                  {medicine.medicineName}
+                  {medicine.brandTradeName ? ` - ${medicine.brandTradeName}` : ""}
                 </option>
               ))}
             </select>
+            {loadingMedicines && (
+              <p className="mt-1 text-xs text-gray-500">Loading medicines...</p>
+            )}
           </div>
 
           <div>
@@ -239,21 +293,23 @@ const SalesPage: React.FC = () => {
             <label className="block mb-2 text-sm">Unit Price (LKR)</label>
             <input
               type="number"
-              readOnly
-              value={selectedMedicine?.price ?? 0}
-              className="w-full rounded-lg border bg-gray-50 p-3"
+              min="0.01"
+              step="0.01"
+              value={unitPrice || ""}
+              onChange={(e) => setUnitPrice(Number(e.target.value))}
+              className="w-full rounded-lg border p-3"
             />
           </div>
         </div>
 
-        
-{selectedMedicine && quantity > 0 && (
-  <FIFOAllocationPreview
-    medicine={selectedMedicine.name}
-    quantity={quantity}
-  />
-)}
-
+        {selectedMedicine && quantity > 0 && pharmacyId && token && (
+          <FIFOAllocationPreview
+            pharmacyId={pharmacyId}
+            token={token}
+            medicineId={selectedMedicine._id}
+            quantity={quantity}
+          />
+        )}
 
         <button
           type="button"
@@ -336,23 +392,49 @@ const SalesPage: React.FC = () => {
                 <th className="p-3">Date</th>
                 <th className="p-3">Total (LKR)</th>
                 <th className="p-3">Status</th>
+                <th className="p-3">Items / Action</th>
               </tr>
             </thead>
             <tbody>
               {history.map((sale) => (
                 <tr key={sale._id} className="border-b">
                   <td className="p-3">{sale.saleNumber}</td>
-                  <td className="p-3">
-                    {new Date(sale.saleDate).toLocaleDateString()}
-                  </td>
+                  <td className="p-3">{new Date(sale.saleDate || sale.createdAt).toLocaleDateString()}</td>
                   <td className="p-3">{amount(sale.totalAmount)}</td>
                   <td className="p-3">{sale.status}</td>
+                  <td className="p-3">
+                    {sale.items?.map((item) => {
+                      const medicine = typeof item.medicineId === "string"
+                        ? medicines.find((record) => record._id === item.medicineId)
+                        : item.medicineId;
+                      return (
+                        <div key={item._id} className="mb-1">
+                          {medicine?.medicineName ?? "Medicine"} × {item.quantity}
+                          {item.allocations?.map((allocation) => (
+                            <span key={allocation._id} className="ml-2 text-xs text-gray-500">
+                              Batch {allocation.batchId.slice(-6)}: {allocation.quantity}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })}
+                    {sale.status === "DRAFT" && (
+                      <button
+                        type="button"
+                        onClick={() => void finishSale(sale._id)}
+                        disabled={Boolean(completingId)}
+                        className="mt-2 rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50"
+                      >
+                        {completingId === sale._id ? "Completing..." : "Complete sale"}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
 
               {history.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-6 text-center text-gray-400">
+                  <td colSpan={5} className="p-6 text-center text-gray-400">
                     No saved sales found
                   </td>
                 </tr>

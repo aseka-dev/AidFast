@@ -9,8 +9,22 @@ export interface SaleRecord {
   _id: string;
   saleNumber: string;
   saleDate: string;
+  createdAt: string;
   status: "DRAFT" | "COMPLETED" | "VOIDED";
   totalAmount: { $numberDecimal: string } | string;
+  items?: {
+    _id: string;
+    medicineId: string | { _id: string; medicineName?: string };
+    quantity: number;
+    unitPrice: { $numberDecimal: string } | string;
+    allocations?: {
+      _id: string;
+      batchId: string;
+      quantity: number;
+      returnedQuantity: number;
+      pendingReturnQuantity: number;
+    }[];
+  }[];
 }
 
 const API_BASE = (
@@ -64,4 +78,16 @@ export const getSaleHistory = (
     pharmacyId,
     token,
     ""
+  );
+
+export const completeSale = (
+  pharmacyId: string,
+  token: string,
+  saleId: string
+) =>
+  salesRequest<SaleRecord>(
+    pharmacyId,
+    token,
+    `/${encodeURIComponent(saleId)}/complete`,
+    { method: "POST" }
   );

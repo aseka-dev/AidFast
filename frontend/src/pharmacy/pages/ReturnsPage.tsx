@@ -1,338 +1,533 @@
+import { useCallback, useEffect, useState } from "react";
+import useAuth from "../../shared/context/useAuth";
+import {
+  createReturn,
+  getConfirmedGrns,
+  getReturns,
+  reviewReturn,
+  type ConfirmedGrn,
+  type ReturnDisposition,
+  type ReturnRecord,
+  type ReturnType
+} from "../services/returnsApi";
+import { getSaleHistory, type SaleRecord } from "../services/salesApi";
 
-import { useState } from "react";
+const medicineName = (
+  value: string | { _id: string; medicineName?: string }
+) => typeof value === "string" ? "Medicine" : value.medicineName ?? "Medicine";
 
-type ReturnStatus = "Pending Review" | "Approved" | "Rejected";
-
-type ReturnDisposition =
-  | "QUARANTINE"
-  | "DAMAGED"
-  | "RETURN_TO_SUPPLIER"
-  | "RESTOCK_APPROVED";
-
-type ReturnRecord = {
-  id: number;
-  saleId: string;
-  medicine: string;
+const allocationRemaining = (allocation: {
   quantity: number;
-  reason: string;
-  condition: string;
-  status: ReturnStatus;
-  disposition: ReturnDisposition | null;
-};
-
-const medicines = [
-  "Paracetamol 500mg",
-  "Amoxicillin 500mg",
-  "Salbutamol Inhaler 100mcg",
-];
+  returnedQuantity?: number;
+  pendingReturnQuantity?: number;
+}) =>
+  allocation.quantity -
+  (allocation.returnedQuantity ?? 0) -
+  (allocation.pendingReturnQuantity ?? 0);
 
 export default function ReturnsPage() {
+  const auth = useAuth();
+  const pharmacyId = auth.currentPharmacy?.pharmacyId;
+  const [returnType, setReturnType] = useState<ReturnType>("CUSTOMER_RETURN");
+  const [sales, setSales] = useState<SaleRecord[]>([]);
+  const [grns, setGrns] = useState<ConfirmedGrn[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>([]);
   const [saleId, setSaleId] = useState("");
-  const [medicine, setMedicine] = useState("");
+  const [allocationId, setAllocationId] = useState("");
+  const [grnId, setGrnId] = useState("");
+  const [grnItemId, setGrnItemId] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState("");
-  const [condition, setCondition] = useState("");
-  const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  const [customerDisposition, setCustomerDisposition] =
+    useState<ReturnDisposition>("QUARANTINE");
+  const [reviewDispositions, setReviewDispositions] =
+    useState<Record<string, ReturnDisposition>>({});
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [reviewingId, setReviewingId] = useState("");
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  // Add a new customer return
-  const handleAddReturn = () => {
-    if (!saleId.trim() || !medicine || !reason || !condition) {
-      setError("Please fill in all required fields.");
-      return;
+  const fetchData = useCallback(async () => {
+    if (!pharmacyId || !auth.token) {
+      throw new Error("Please sign in and select a pharmacy");
     }
+    const [saleRecords, returnRecords, confirmedGrns] = await Promise.all([
+      getSaleHistory(pharmacyId, auth.token),
+      getReturns(pharmacyId, auth.token),
+      getConfirmedGrns(pharmacyId, auth.token)
+    ]);
+    return { saleRecords, returnRecords, confirmedGrns };
+  }, [auth.token, pharmacyId]);
 
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      setError("Please enter a valid return quantity.");
-      return;
-    }
-
-    const newReturn: ReturnRecord = {
-      id: Date.now(),
-      saleId: saleId.trim(),
-      medicine,
-      quantity,
-      reason,
-      condition,
-      status: "Pending Review",
-      disposition: null,
-    };
-
-    setReturns((previous) => [...previous, newReturn]);
+  const loadData = useCallback(async () => {
+    setLoading(true);
     setError("");
+    try {
+      const data = await fetchData();
+      setSales(data.saleRecords);
+      setReturns(data.returnRecords);
+      setGrns(data.confirmedGrns);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load returns data");
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchData]);
 
-    // Reset form
-    setSaleId("");
-    setMedicine("");
-    setQuantity(1);
-    setReason("");
-    setCondition("");
-  };
+  useEffect(() => {
+    let active = true;
+    void fetchData()
+      .then((data) => {
+        if (!active) return;
+        setSales(data.saleRecords);
+        setReturns(data.returnRecords);
+        setGrns(data.confirmedGrns);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load returns data");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchData]);
 
-  // Review a pending return
-  const handleReviewReturn = (
-    id: number,
-    status: "Approved" | "Rejected",
-    disposition: ReturnDisposition | null = null
-  ) => {
-    setReturns((previous) =>
-      previous.map((item) =>
-        item.id === id && item.status === "Pending Review"
-          ? {
-              ...item,
-              status,
-              disposition:
-                status === "Approved" ? disposition : null,
-            }
-          : item
-      )
+  const completedSales = sales.filter((sale) => sale.status === "COMPLETED");
+  const selectedSale = completedSales.find((sale) => sale._id === saleId);
+  const saleAllocations = (selectedSale?.items ?? []).flatMap((item) =>
+      (item.allocations ?? [])
+        .filter((allocation) => allocationRemaining(allocation) > 0)
+        .map((allocation) => ({
+          ...allocation,
+          medicineName: medicineName(item.medicineId),
+          remaining: allocationRemaining(allocation)
+        }))
+  );
+  const selectedGrn = grns.find((grn) => grn._id === grnId);
+  const eligibleGrnItems = (selectedGrn?.items ?? []).filter((item) =>
+    item.batchId &&
+    item.acceptedQuantity -
+      (item.pendingSupplierReturnQuantity ?? 0) -
+      (item.returnedSupplierQuantity ?? 0) > 0
+  );
+
+  const submitReturn = async () => {
+    if (!pharmacyId || !auth.token) {
+      setError("Please sign in and select a pharmacy");
+      return;
+    }
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      setError("Return quantity must be a positive whole number");
+      return;
+    }
+    if (reason.trim().length < 3 || reason.trim().length > 500) {
+      setError("Enter a reason between 3 and 500 characters");
+      return;
+    }
+
+    const items = returnType === "CUSTOMER_RETURN"
+      ? [{ saleItemAllocationId: allocationId, quantity, disposition: customerDisposition }]
+      : [{ grnItemId, quantity, disposition: "RETURN_TO_SUPPLIER" as const }];
+    if (
+      (returnType === "CUSTOMER_RETURN" && (!saleId || !allocationId)) ||
+      (returnType === "DISTRIBUTOR_RETURN" && (!grnId || !grnItemId))
+    ) {
+      setError("Select the original sale allocation or confirmed GRN item");
+      return;
+    }
+    const selectedGrnItem = eligibleGrnItems.find(
+      (item) => item._id === grnItemId
     );
+    const available = returnType === "CUSTOMER_RETURN"
+      ? saleAllocations.find((allocation) => allocation._id === allocationId)?.remaining
+      : selectedGrnItem
+        ? selectedGrnItem.acceptedQuantity -
+          (selectedGrnItem.pendingSupplierReturnQuantity ?? 0) -
+          (selectedGrnItem.returnedSupplierQuantity ?? 0)
+        : undefined;
+    if (available !== undefined && quantity > available) {
+      setError("Return quantity exceeds the available unreturned quantity");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const record = await createReturn(
+        pharmacyId,
+        auth.token,
+        {
+          returnType,
+          ...(returnType === "CUSTOMER_RETURN" ? { saleId } : {}),
+          reason: reason.trim(),
+          items
+        }
+      );
+      setMessage(`${record.returnNumber} submitted for review`);
+      setSaleId("");
+      setAllocationId("");
+      setGrnId("");
+      setGrnItemId("");
+      setQuantity(1);
+      setReason("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create return");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const handleReview = async (
+    record: ReturnRecord,
+    decision: "APPROVE" | "REJECT"
+  ) => {
+    if (!pharmacyId || !auth.token) return;
+    if (
+      decision === "REJECT" &&
+      (rejectionReason.trim().length < 3 || rejectionReason.trim().length > 500)
+    ) {
+      setError("Enter a rejection reason between 3 and 500 characters");
+      return;
+    }
+
+    setReviewingId(record._id);
+    setError("");
+    setMessage("");
+    try {
+      const dispositions = Object.fromEntries(
+        record.items.map((item) => [
+          item._id,
+          record.returnType === "DISTRIBUTOR_RETURN"
+            ? "RETURN_TO_SUPPLIER"
+            : reviewDispositions[record._id] ?? "QUARANTINE"
+        ])
+      );
+      await reviewReturn(pharmacyId, auth.token, record._id, {
+        decision,
+        ...(decision === "APPROVE" ? { dispositions } : {}),
+        ...(decision === "REJECT"
+          ? { rejectionReason: rejectionReason.trim() }
+          : {})
+      });
+      setMessage(
+        decision === "APPROVE"
+          ? `${record.returnNumber} approved`
+          : `${record.returnNumber} rejected`
+      );
+      setRejectionReason("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to review return");
+    } finally {
+      setReviewingId("");
+    }
+  };
+
+  const canCreate = auth.hasPermission("returns:create");
+  const canReview = auth.hasPermission("returns:approve");
 
   return (
     <div className="space-y-6 p-6">
-      {/* Page Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-800">
+        <h1 className="text-2xl font-bold text-emerald-900">
           Returns & Disposal
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          Record and review returned medicines and manage
-          their disposition.
+          Record customer returns or returns linked to confirmed distributor GRNs.
+          Customer stock remains quarantined until it is reviewed.
         </p>
       </div>
 
-      {/* New Return Form */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-5 text-lg font-semibold text-gray-800">
-          New Customer Return
-        </h2>
+      {error && (
+        <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div role="status" className="rounded-lg bg-green-50 p-4 text-green-700">
+          {message}
+        </div>
+      )}
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {/* Sale ID */}
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Sale ID *
-            </label>
-            <input
-              type="text"
-              value={saleId}
-              onChange={(e) => setSaleId(e.target.value)}
-              placeholder="Enter original sale ID"
-              className="w-full rounded-lg border border-gray-300 p-3"
-            />
-          </div>
-
-          {/* Medicine */}
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Medicine *
-            </label>
+      <section className="space-y-5 rounded-xl border bg-white p-6">
+        <h2 className="text-lg font-semibold">Create a Return</h2>
+        {!canCreate && (
+          <p className="text-sm text-gray-600">
+            You do not have permission to create returns.
+          </p>
+        )}
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="block text-sm">
+            Return source
             <select
-              value={medicine}
-              onChange={(e) => setMedicine(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 p-3"
+              value={returnType}
+              onChange={(event) => {
+                setReturnType(event.target.value as ReturnType);
+                setSaleId("");
+                setAllocationId("");
+                setGrnId("");
+                setGrnItemId("");
+              }}
+              disabled={!canCreate}
+              className="mt-2 w-full rounded-lg border p-3"
             >
-              <option value="">Select medicine</option>
-              {medicines.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
+              <option value="CUSTOMER_RETURN">Customer return from a sale</option>
+              <option value="DISTRIBUTOR_RETURN">Return to distributor from a GRN</option>
             </select>
-          </div>
+          </label>
 
-          {/* Quantity */}
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Return Quantity *
-            </label>
+          {returnType === "CUSTOMER_RETURN" ? (
+            <>
+              <label className="block text-sm">
+                Completed sale
+                <select
+                  value={saleId}
+                  onChange={(event) => {
+                    setSaleId(event.target.value);
+                    setAllocationId("");
+                  }}
+                  disabled={!canCreate}
+                  className="mt-2 w-full rounded-lg border p-3"
+                >
+                  <option value="">Select sale</option>
+                  {completedSales.map((sale) => (
+                    <option key={sale._id} value={sale._id}>
+                      {sale.saleNumber}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">
+                Sale item / batch
+                <select
+                  value={allocationId}
+                  onChange={(event) => setAllocationId(event.target.value)}
+                  disabled={!canCreate || !saleId}
+                  className="mt-2 w-full rounded-lg border p-3"
+                >
+                  <option value="">Select allocated item</option>
+                  {saleAllocations.map((allocation) => (
+                    <option key={allocation._id} value={allocation._id}>
+                      {allocation.medicineName} · batch {allocation.batchId.slice(-6)}
+                      · {allocation.remaining} available
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">
+                Initial disposition
+                <select
+                  value={customerDisposition}
+                  onChange={(event) =>
+                    setCustomerDisposition(event.target.value as ReturnDisposition)
+                  }
+                  disabled={!canCreate}
+                  className="mt-2 w-full rounded-lg border p-3"
+                >
+                  <option value="QUARANTINE">Quarantine for inspection</option>
+                  <option value="DAMAGED">Record as damaged</option>
+                </select>
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="block text-sm">
+                Confirmed GRN
+                <select
+                  value={grnId}
+                  onChange={(event) => {
+                    setGrnId(event.target.value);
+                    setGrnItemId("");
+                  }}
+                  disabled={!canCreate}
+                  className="mt-2 w-full rounded-lg border p-3"
+                >
+                  <option value="">Select confirmed GRN</option>
+                  {grns.map((grn) => (
+                    <option key={grn._id} value={grn._id}>
+                      {grn.grnNumber}
+                      {grn.supplier?.supplierName ? ` · ${grn.supplier.supplierName}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">
+                GRN item / batch
+                <select
+                  value={grnItemId}
+                  onChange={(event) => setGrnItemId(event.target.value)}
+                  disabled={!canCreate || !grnId}
+                  className="mt-2 w-full rounded-lg border p-3"
+                >
+                  <option value="">Select accepted item</option>
+                  {eligibleGrnItems.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {medicineName(item.medicineId)} · batch {item.batchId?.slice(-6)}
+                      · {item.acceptedQuantity -
+                        (item.pendingSupplierReturnQuantity ?? 0) -
+                        (item.returnedSupplierQuantity ?? 0)} available
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+
+          <label className="block text-sm">
+            Quantity
             <input
               type="number"
               min="1"
               step="1"
               value={quantity}
-              onChange={(e) =>
-                setQuantity(Number(e.target.value))
-              }
-              className="w-full rounded-lg border border-gray-300 p-3"
+              onChange={(event) => setQuantity(Number(event.target.value))}
+              disabled={!canCreate}
+              className="mt-2 w-full rounded-lg border p-3"
             />
-          </div>
-
-          {/* Reason */}
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Return Reason *
-            </label>
-            <select
+          </label>
+          <label className="block text-sm md:col-span-2">
+            Return reason
+            <textarea
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 p-3"
-            >
-              <option value="">Select reason</option>
-              <option value="Wrong medicine">
-                Wrong medicine
-              </option>
-              <option value="Damaged packaging">
-                Damaged packaging
-              </option>
-              <option value="Expired medicine">
-                Expired medicine
-              </option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-
-          {/* Condition */}
-          <div>
-            <label className="mb-2 block text-sm font-medium">
-              Medicine Condition *
-            </label>
-            <select
-              value={condition}
-              onChange={(e) => setCondition(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 p-3"
-            >
-              <option value="">Select condition</option>
-              <option value="Unopened">Unopened</option>
-              <option value="Opened">Opened</option>
-              <option value="Damaged">Damaged</option>
-              <option value="Expired">Expired</option>
-            </select>
-          </div>
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={500}
+              disabled={!canCreate}
+              className="mt-2 w-full rounded-lg border p-3"
+              rows={3}
+            />
+          </label>
         </div>
-
-        {/* Validation Error */}
-        {error && (
-          <p role="alert" className="mt-4 text-sm font-medium text-red-600">
-            {error}
-          </p>
-        )}
-
-        {/* Add Button */}
-        <div className="mt-6 flex justify-end">
+        <div className="flex justify-end">
           <button
             type="button"
-            onClick={handleAddReturn}
-            className="rounded-lg bg-emerald-700 px-6 py-3 font-medium text-white hover:bg-emerald-800"
+            onClick={() => void submitReturn()}
+            disabled={!canCreate || saving}
+            className="rounded-lg bg-emerald-700 px-6 py-3 text-white disabled:opacity-50"
           >
-            Add Return
+            {saving ? "Submitting..." : "Submit return"}
           </button>
         </div>
-      </div>
+      </section>
 
-      {/* Return Records */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-lg font-semibold text-gray-800">
-          Return Records (Demo)
-        </h2>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="p-3">Sale ID</th>
-                <th className="p-3">Medicine</th>
-                <th className="p-3">Quantity</th>
-                <th className="p-3">Reason</th>
-                <th className="p-3">Condition</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Disposition</th>
-                <th className="p-3">Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {returns.map((item) => (
-                <tr key={item.id} className="border-b">
-                  <td className="p-3">{item.saleId}</td>
-                  <td className="p-3">{item.medicine}</td>
-                  <td className="p-3">{item.quantity}</td>
-                  <td className="p-3">{item.reason}</td>
-                  <td className="p-3">{item.condition}</td>
-
-                  {/* Status Badge */}
-                  <td className="p-3">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        item.status === "Approved"
-                          ? "bg-green-100 text-green-800"
-                          : item.status === "Rejected"
-                          ? "bg-red-100 text-red-800"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  </td>
-
-                  {/* Disposition */}
-                  <td className="p-3">
-                    {item.disposition ?? "Not assigned"}
-                  </td>
-
-                  {/* Review Actions */}
-                  <td className="p-3">
-                    {item.status === "Pending Review" ? (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleReviewReturn(
-                              item.id,
-                              "Approved",
-                              "QUARANTINE"
-                            )
-                          }
-                          className="rounded bg-emerald-700 px-3 py-2 text-white hover:bg-emerald-800"
-                        >
-                          Approve
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleReviewReturn(
-                              item.id,
-                              "Rejected"
-                            )
-                          }
-                          className="rounded bg-red-600 px-3 py-2 text-white hover:bg-red-700"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-gray-400">
-                        Reviewed
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-
-              {returns.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="p-6 text-center text-gray-500"
-                  >
-                    No returns recorded yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+      <section className="rounded-xl border bg-white p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Return Records</h2>
+          {canReview && (
+            <input
+              value={rejectionReason}
+              onChange={(event) => setRejectionReason(event.target.value)}
+              maxLength={500}
+              placeholder="Reason required to reject"
+              className="rounded-lg border p-2 text-sm"
+              aria-label="Rejection reason"
+            />
+          )}
         </div>
-
-        <p className="mt-4 text-xs text-gray-500">
-          Demo only. Returns are stored in temporary frontend
-          state. They are not verified against original sales,
-          saved to the database, or added back to inventory.
-          Approval assigns quarantine for future backend
-          processing and does not change stock.
-        </p>
-      </div>
+        {loading ? (
+          <p className="text-sm text-gray-500">Loading returns...</p>
+        ) : returns.length === 0 ? (
+          <p className="py-6 text-center text-gray-500">No returns recorded.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-emerald-50 text-emerald-900">
+                <tr>
+                  <th className="p-3">Return</th>
+                  <th className="p-3">Source</th>
+                  <th className="p-3">Items</th>
+                  <th className="p-3">Reason</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Disposition / Review</th>
+                </tr>
+              </thead>
+              <tbody>
+                {returns.map((record) => (
+                  <tr key={record._id} className="border-b align-top">
+                    <td className="p-3">{record.returnNumber}</td>
+                    <td className="p-3">
+                      {record.returnType === "CUSTOMER_RETURN"
+                        ? `Sale ${record.saleId?.slice(-6) ?? ""}`
+                        : "Distributor"}
+                    </td>
+                    <td className="p-3">
+                      {record.items.map((item) => (
+                        <div key={item._id}>
+                          {medicineName(item.medicineId)} × {item.quantity}
+                        </div>
+                      ))}
+                    </td>
+                    <td className="p-3">{record.reason}</td>
+                    <td className="p-3">{record.status}</td>
+                    <td className="space-y-2 p-3">
+                      {record.status === "PENDING" && canReview ? (
+                        <>
+                          {record.returnType === "CUSTOMER_RETURN" && (
+                            <select
+                              value={reviewDispositions[record._id] ?? "QUARANTINE"}
+                              onChange={(event) =>
+                                setReviewDispositions((previous) => ({
+                                  ...previous,
+                                  [record._id]: event.target.value as ReturnDisposition
+                                }))
+                              }
+                              className="w-full rounded border p-2"
+                              aria-label={`Disposition for ${record.returnNumber}`}
+                            >
+                              <option value="QUARANTINE">Quarantine</option>
+                              <option value="DAMAGED">Record as damaged</option>
+                              <option value="RESTOCK_APPROVED">
+                                Restock (source batch must be quarantined)
+                              </option>
+                            </select>
+                          )}
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleReview(record, "APPROVE")}
+                              disabled={Boolean(reviewingId)}
+                              className="rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50"
+                            >
+                              {reviewingId === record._id ? "Saving..." : "Approve"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleReview(record, "REJECT")}
+                              disabled={
+                                Boolean(reviewingId) ||
+                                rejectionReason.trim().length < 3
+                              }
+                              className="rounded bg-red-600 px-3 py-2 text-white disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        record.items.map((item) => (
+                          <div key={item._id}>{item.disposition}</div>
+                        ))
+                      )}
+                      {record.rejectionReason && (
+                        <p className="text-xs text-red-700">
+                          {record.rejectionReason}
+                        </p>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
