@@ -30,7 +30,7 @@ import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 import salesRoutes from './routes/salesRoutes';
 import returnsRoutes from './routes/returnsRoutes';
 
-import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
+
 import inventoryStatusRoutes from './routes/inventoryStatusRoutes';
 
 import {
