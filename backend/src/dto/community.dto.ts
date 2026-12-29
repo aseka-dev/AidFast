@@ -76,6 +76,19 @@ export interface MedicineRequestReceiptDTO {
     message: string;
 }
 // Public medicine request tracking response
+// Public pharmacy response shown during medicine request tracking
+export interface PublicPharmacyResponseDTO {
+    pharmacyName: string;
+    responseStatus:
+        | 'AVAILABLE'
+        | 'LOW_AVAILABILITY'
+        | 'OUT_OF_STOCK'
+        | 'UNABLE_TO_CONFIRM';
+    responseMessage?: string;
+    respondedAt: string;
+}
+
+// Public medicine request tracking response
 export interface PublicMedicineRequestTrackingDTO {
     requestReference: string;
     medicineName: string;
@@ -86,8 +99,8 @@ export interface PublicMedicineRequestTrackingDTO {
     requestStatus: RequestStatus;
     submittedAt: string;
     updatedAt: string;
+    pharmacyResponses: PublicPharmacyResponseDTO[];
 }
-
 // Pharmacy staff request information
 // Only available to authorized recipient pharmacies.
 export interface PharmacyRequestDTO {
