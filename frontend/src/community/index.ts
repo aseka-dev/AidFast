@@ -9,3 +9,4 @@ export { default as Pharmacies } from './pages/Pharmacies';
 export { default as ViewPharmacy } from './pages/ViewPharmacy';
 export { default as RequestMedicine } from './pages/RequestMedicine';
 
+export { default as TrackRequest } from './pages/TrackRequest';
