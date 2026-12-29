@@ -394,18 +394,21 @@ export const getAuditLogs = async (
 ): Promise<void> => {
     try {
         const pharmacyId = req.user?.pharmacyId;
+        if (!pharmacyId) {
+            res.status(400).json({
+                success: false,
+                status: 'fail',
+                code: 'PHARMACY_SELECTION_REQUIRED',
+                message: 'Please select a pharmacy first'
+            });
+            return;
+        }
+
         const limit = Math.min(Number(req.query.limit) || 50, 100);
         const action = req.query.action as string | undefined;
 
-        const filter: any = {};
-        if (pharmacyId) {
-            filter.$or = [
-                { pharmacyId },
-                { userId: req.user?.userId }
-            ];
-        } else {
-            filter.userId = req.user?.userId;
-        }
+        // Strict tenant isolation: never mix logs from other pharmacies via userId OR filter.
+        const filter: any = { pharmacyId };
 
         if (action) {
             filter.action = action.toUpperCase();

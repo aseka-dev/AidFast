@@ -1,117 +1,105 @@
-
 import mongoose, { Schema, Document } from "mongoose";
 
+export type ReturnDisposition =
+  | "QUARANTINE"
+  | "DAMAGED"
+  | "RETURN_TO_SUPPLIER"
+  | "RESTOCK_APPROVED";
+
 export interface IReturnItem extends Document {
+  pharmacyId: mongoose.Types.ObjectId;
   returnId: mongoose.Types.ObjectId;
   medicineId: mongoose.Types.ObjectId;
   batchId: mongoose.Types.ObjectId;
+  saleItemAllocationId?: mongoose.Types.ObjectId;
+  grnItemId?: mongoose.Types.ObjectId;
   quantity: number;
-  unitPrice: number;
-  refundAmount: number;
-  reason: string;
-  condition: "good" | "damaged" | "expired";
-  restockable: boolean;
+  unitPrice: mongoose.Types.Decimal128;
+  disposition: ReturnDisposition;
+  reason?: string;
 }
 
 const ReturnItemSchema = new Schema<IReturnItem>(
   {
+    pharmacyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Pharmacy",
+      required: true
+    },
     returnId: {
       type: Schema.Types.ObjectId,
       ref: "Return",
       required: true
     },
-
     medicineId: {
       type: Schema.Types.ObjectId,
-      ref: "Medicine",
+      ref: "MedicineCatalog",
       required: true
     },
-
     batchId: {
       type: Schema.Types.ObjectId,
       ref: "Batch",
       required: true
     },
-
+    saleItemAllocationId: {
+      type: Schema.Types.ObjectId,
+      ref: "SaleItemAllocation"
+    },
+    grnItemId: {
+      type: Schema.Types.ObjectId,
+      ref: "GRNItem"
+    },
     quantity: {
       type: Number,
       required: true,
       min: 1,
-      validate: {
-        validator: Number.isInteger,
-        message: "Quantity must be a whole number"
-      }
+      validate: Number.isSafeInteger
     },
-
     unitPrice: {
-      type: Number,
+      type: Schema.Types.Decimal128,
       required: true,
       min: 0
     },
-
-    refundAmount: {
-      type: Number,
+    disposition: {
+      type: String,
+      enum: [
+        "QUARANTINE",
+        "DAMAGED",
+        "RETURN_TO_SUPPLIER",
+        "RESTOCK_APPROVED"
+      ],
       required: true,
-      min: 0
+      default: "QUARANTINE"
     },
-
     reason: {
       type: String,
-      required: true,
       trim: true,
-      minlength: 3,
       maxlength: 500
-    },
-
-    condition: {
-      type: String,
-      enum: ["good", "damaged", "expired"],
-      required: true
-    },
-
-    restockable: {
-      type: Boolean,
-      default: false
     }
   },
   {
-    timestamps: true
+    timestamps: true,
+    collection: "returnitems"
   }
 );
 
-// Validate refund amount and stock condition
 ReturnItemSchema.pre("validate", function () {
-  const expectedRefund = this.quantity * this.unitPrice;
-
-  if (
-    Number.isFinite(expectedRefund) &&
-    Math.abs(this.refundAmount - expectedRefund) > 0.001
-  ) {
-    this.invalidate(
-      "refundAmount",
-      "Refund amount must equal quantity multiplied by unit price"
-    );
+  if (this.saleItemAllocationId && this.grnItemId) {
+    this.invalidate("grnItemId", "A return item must reference either a sale allocation or a GRN item");
   }
-
-  if (
-    this.restockable &&
-    this.condition !== "good"
-  ) {
-    this.invalidate(
-      "restockable",
-      "Damaged or expired medicines cannot be restocked"
-    );
+  if (!this.saleItemAllocationId && !this.grnItemId) {
+    this.invalidate("saleItemAllocationId", "A source sale allocation or GRN item is required");
+  }
+  if (this.grnItemId && this.disposition !== "RETURN_TO_SUPPLIER") {
+    this.invalidate("disposition", "Distributor returns must be returned to the supplier");
+  }
+  if (this.saleItemAllocationId && this.disposition === "RETURN_TO_SUPPLIER") {
+    this.invalidate("disposition", "Customer returns cannot be returned to a supplier");
   }
 });
 
-// Indexes for faster lookup
-ReturnItemSchema.index({ returnId: 1 });
-ReturnItemSchema.index({ medicineId: 1 });
-ReturnItemSchema.index({ batchId: 1 });
+ReturnItemSchema.index({ pharmacyId: 1, returnId: 1 });
+ReturnItemSchema.index({ pharmacyId: 1, saleItemAllocationId: 1 });
+ReturnItemSchema.index({ pharmacyId: 1, grnItemId: 1 });
 
-const ReturnItem = mongoose.model<IReturnItem>(
-  "ReturnItem",
-  ReturnItemSchema
-);
-
-export default ReturnItem;
+export default mongoose.model<IReturnItem>("ReturnItem", ReturnItemSchema);

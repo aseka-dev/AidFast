@@ -17,14 +17,23 @@ const matchPharmacyParam = (
         return;
     }
 
-    if (req.params.pharmacyId && String(req.params.pharmacyId) !== String(req.user.pharmacyId)) {
-        res.status(403).json({
-            success: false,
-            status: 'fail',
-            code: 'CROSS_PHARMACY_ACCESS_DENIED',
-            message: 'You cannot access another pharmacy'
-        });
-        return;
+    const rawPharmacyParam = req.params.pharmacyId;
+    if (rawPharmacyParam !== undefined) {
+        const isInvalidParam =
+            Array.isArray(rawPharmacyParam) ||
+            typeof rawPharmacyParam !== 'string' ||
+            rawPharmacyParam.trim() === '' ||
+            rawPharmacyParam !== String(req.user.pharmacyId);
+
+        if (isInvalidParam) {
+            res.status(403).json({
+                success: false,
+                status: 'fail',
+                code: 'CROSS_PHARMACY_ACCESS_DENIED',
+                message: 'You cannot access another pharmacy'
+            });
+            return;
+        }
     }
 
     next();

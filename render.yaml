@@ -1,0 +1,27 @@
+# AidFast Staging Deployment Blueprint (Render)
+# Deploy the backend API as a single Node web service; deploy both frontends
+# (pharmacy & community modes) as separate Vercel projects pointing to /frontend.
+
+services:
+  - type: web
+    name: aidfast-api-staging
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: staging
+      - key: PORT
+        value: 8080
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: PHONE_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
