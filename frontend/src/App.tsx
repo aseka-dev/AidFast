@@ -13,6 +13,7 @@ import {
   ViewPharmacy,
   RequestMedicine,
   TrackRequest,
+  AboutUs,
 } from "./community";
 
 // Pharmacy Management Portal Domain (B2B Staff & Admin - M1-M5)
@@ -59,7 +60,7 @@ export const App: React.FC = () => {
               <Route path="/pharmacies" element={<Pharmacies />} />
               <Route path="/pharmacies/:id" element={<ViewPharmacy />} />
               <Route path="/how-it-works" element={<PublicHome />} />
-              <Route path="/about-us" element={<PublicHome />} />
+              <Route path="/about-us" element={<AboutUs />} />
               <Route path="/request-medicine" element={<RequestMedicine />} />
               <Route path="/track-request" element={<TrackRequest />} />
               <Route path="/privacy-policy" element={<PublicHome />} />
