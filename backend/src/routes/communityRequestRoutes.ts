@@ -27,6 +27,7 @@ router.get(
 router.post(
     `${base}/community-requests/:requestId/responses`,
     authenticate,
+    requireSelectedPharmacy,
     matchPharmacyParam,
     requirePermission('requests:respond'),
     submitCommunityRequestResponse

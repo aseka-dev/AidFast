@@ -40,6 +40,8 @@ import {
 
 import matchPharmacyParam from './middleware/matchPharmacyParam';
 import errorHandler from './middleware/errorHandler';
+import securityHeaders from './middleware/securityHeaders';
+import accessLogger from './middleware/accessLogger';
 import communityRequestRoutes from './routes/communityRequestRoutes';
 
 // Load environment variables from backend/.env
@@ -49,6 +51,15 @@ dotenv.config({
 
 const app = express();
 
+app.disable('x-powered-by');
+
+// Trust first reverse proxy (Render/Vercel) so rate-limiters and audit IPs use the real client IP.
+app.set('trust proxy', 1);
+
+// Security hardening headers & structured access logs
+app.use(securityHeaders);
+app.use(accessLogger);
+
 // Middleware
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:8080')
     .split(',').map((origin) => origin.trim()).filter(Boolean);
@@ -57,7 +68,7 @@ app.use(cors({
     credentials: true
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Test API route
 app.get('/', (req, res) => {
