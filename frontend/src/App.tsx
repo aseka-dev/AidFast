@@ -14,6 +14,7 @@ import {
   RequestMedicine,
   TrackRequest,
   AboutUs,
+  HowItWorks,
 } from "./community";
 
 // Pharmacy Management Portal Domain (B2B Staff & Admin - M1-M5)
@@ -59,7 +60,7 @@ export const App: React.FC = () => {
               <Route path="/find-medicines" element={<FindMedicine />} />
               <Route path="/pharmacies" element={<Pharmacies />} />
               <Route path="/pharmacies/:id" element={<ViewPharmacy />} />
-              <Route path="/how-it-works" element={<PublicHome />} />
+              <Route path="/how-it-works" element={<HowItWorks />} />
               <Route path="/about-us" element={<AboutUs />} />
               <Route path="/request-medicine" element={<RequestMedicine />} />
               <Route path="/track-request" element={<TrackRequest />} />

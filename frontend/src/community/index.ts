@@ -12,3 +12,4 @@ export { default as RequestMedicine } from './pages/RequestMedicine';
 export { default as TrackRequest } from './pages/TrackRequest';
 
 export { default as AboutUs } from './pages/AboutUs';
+export { default as HowItWorks } from './pages/HowItWorks';
