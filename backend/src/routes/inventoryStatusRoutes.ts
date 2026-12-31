@@ -3,13 +3,19 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { PERMISSIONS } from '../config/permissions';
 import requirePermission from '../middleware/permissionMiddleware';
-import type { AuthRequest } from '../middleware/authMiddleware';
+import {
+  authenticate,
+  requireSelectedPharmacy,
+  type AuthRequest
+} from '../middleware/authMiddleware';
+import matchPharmacyParam from '../middleware/matchPharmacyParam';
 import { changeBatchOperationalStatus } from '../services/batchStatusService';
 import { refreshPublicAvailabilitySnapshot } from '../services/availabilitySnapshotService';
 import { InventoryWorkflowError } from '../services/adjustmentRules';
 import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
 
 const router = Router({ mergeParams: true });
+router.use(authenticate, requireSelectedPharmacy, matchPharmacyParam);
 const statusInput = z.object({
   requestedStatus: z.enum(['ACTIVE', 'BLOCKED', 'QUARANTINED']),
   reason: z.string().trim().min(3).max(500)
