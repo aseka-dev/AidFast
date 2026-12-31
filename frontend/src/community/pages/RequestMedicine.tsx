@@ -45,67 +45,68 @@ const inputClass =
 
 const RequestMedicine: React.FC = () => {
   const [form, setForm] = useState<RequestForm>(initialForm);
-const [showNotice, setShowNotice] = useState(false);
+  const [showNotice, setShowNotice] = useState(false);
+  const [receipt, setReceipt] = useState<{
+    requestReference: string;
+    trackingToken: string;
+    requestStatus: string;
+    submittedAt: string;
+    message: string;
+  } | null>(null);
 
-const [pharmacies, setPharmacies] = useState<PublicPharmacy[]>([]);
-const [loadingPharmacies, setLoadingPharmacies] = useState(false);
-const [pharmacyError, setPharmacyError] = useState("");
+  const [pharmacies, setPharmacies] = useState<PublicPharmacy[]>([]);
+  const [loadingPharmacies, setLoadingPharmacies] = useState(false);
+  const [pharmacyError, setPharmacyError] = useState("");
 
-useEffect(() => {
-  if (!form.area) {
-    setPharmacies([]);
-    setPharmacyError("");
-    setLoadingPharmacies(false);
-    return;
-  }
-
-  const controller = new AbortController();
-
-  const loadPharmacies = async () => {
-    setLoadingPharmacies(true);
-    setPharmacyError("");
-    setPharmacies([]);
-
-    try {
-      const baseUrl =
-        import.meta.env.VITE_API_URL || "http://localhost:5000";
-
-      const response = await fetch(
-        `${baseUrl}/api/v1/public/pharmacies?area=${encodeURIComponent(form.area)}`,
-        { signal: controller.signal },
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to load pharmacies.",
-        );
-      }
-
-      setPharmacies(result.data || []);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        return;
-      }
-
-      setPharmacyError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load pharmacies.",
-      );
-    } finally {
-      if (!controller.signal.aborted) {
-        setLoadingPharmacies(false);
-      }
+  useEffect(() => {
+    if (!form.area) {
+      setPharmacies([]);
+      setPharmacyError("");
+      setLoadingPharmacies(false);
+      return;
     }
-  };
 
-  loadPharmacies();
+    const controller = new AbortController();
 
-  return () => controller.abort();
-}, [form.area]);
-  
+    const loadPharmacies = async () => {
+      setLoadingPharmacies(true);
+      setPharmacyError("");
+      setPharmacies([]);
+
+      try {
+        const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+        const response = await fetch(
+          `${baseUrl}/api/v1/public/pharmacies?area=${encodeURIComponent(form.area)}`,
+          { signal: controller.signal },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Unable to load pharmacies.");
+        }
+
+        setPharmacies(result.data || []);
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          return;
+        }
+
+        setPharmacyError(
+          error instanceof Error ? error.message : "Unable to load pharmacies.",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingPharmacies(false);
+        }
+      }
+    };
+
+    loadPharmacies();
+
+    return () => controller.abort();
+  }, [form.area]);
 
   const update = <K extends keyof RequestForm>(
     key: K,
@@ -129,17 +130,16 @@ useEffect(() => {
     }
 
     if (form.responseMethod === "Phone Call") {
-  if (!form.phone.trim()) {
-    window.alert("Please enter your phone number.");
-    return;
-  }
+      if (!form.phone.trim()) {
+        window.alert("Please enter your phone number.");
+        return;
+      }
 
-  if (!form.consent) {
-    window.alert("Please agree to be contacted regarding your request.");
-    return;
-  }
-}
-
+      if (!form.consent) {
+        window.alert("Please agree to be contacted regarding your request.");
+        return;
+      }
+    }
     const payload = {
       medicineName: form.medicineName.trim(),
       preferredBrandTradeName: form.brand.trim(),
@@ -147,15 +147,19 @@ useEffect(() => {
       dosageForm: form.dosageForm,
       additionalDetails: form.details.trim(),
       preferredTownArea: form.area,
+
       requestDestination:
         form.destination === "nearby"
           ? "NEARBY_PARTICIPATING_PHARMACIES"
           : "SPECIFIC_PHARMACY",
+
       ...(form.destination === "specific"
         ? { selectedPharmacyId: form.pharmacy }
         : {}),
+
       contactPreference:
         form.responseMethod === "Phone Call" ? "PHONE" : "REFERENCE_ONLY",
+
       ...(form.responseMethod === "Phone Call"
         ? {
             phone: form.phone.trim(),
@@ -182,6 +186,14 @@ useEffect(() => {
         throw new Error(result.message || "Unable to submit medicine request");
       }
 
+      setReceipt({
+        requestReference: result.data.requestReference,
+        trackingToken: result.data.trackingToken,
+        requestStatus: result.data.requestStatus,
+        submittedAt: result.data.submittedAt,
+        message: result.data.message,
+      });
+
       setShowNotice(true);
     } catch (error) {
       window.alert(
@@ -192,6 +204,14 @@ useEffect(() => {
     }
   };
 
+  const copyToClipboard = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      window.alert("Copied to clipboard successfully.");
+    } catch {
+      window.alert("Unable to copy. Please copy the value manually.");
+    }
+  };
   const sectionTitle = (number: string, title: string, description: string) => (
     <div className="flex items-start gap-5 mb-6">
       <div className="w-11 h-11 rounded-full bg-[#dcece2] text-emerald-800 flex items-center justify-center font-bold text-sm shrink-0">
@@ -429,58 +449,56 @@ useEffect(() => {
               </label>
             </div>
 
-            
-{form.destination === "specific" && (
-  <div className="ml-0 sm:ml-16 mt-5">
-    <label
-      htmlFor="pharmacy"
-      className="block text-sm font-semibold mb-2"
-    >
-      Select Pharmacy <span className="text-red-600">*</span>
-    </label>
+            {form.destination === "specific" && (
+              <div className="ml-0 sm:ml-16 mt-5">
+                <label
+                  htmlFor="pharmacy"
+                  className="block text-sm font-semibold mb-2"
+                >
+                  Select Pharmacy <span className="text-red-600">*</span>
+                </label>
 
-    {loadingPharmacies && (
-      <p className="text-sm text-gray-500 mb-2">
-        Loading participating pharmacies...
-      </p>
-    )}
+                {loadingPharmacies && (
+                  <p className="text-sm text-gray-500 mb-2">
+                    Loading participating pharmacies...
+                  </p>
+                )}
 
-    {pharmacyError && (
-      <p role="alert" className="text-sm text-red-600 mb-2">
-        {pharmacyError}
-      </p>
-    )}
+                {pharmacyError && (
+                  <p role="alert" className="text-sm text-red-600 mb-2">
+                    {pharmacyError}
+                  </p>
+                )}
 
-    {!loadingPharmacies &&
-      !pharmacyError &&
-      form.area &&
-      pharmacies.length === 0 && (
-        <p className="text-sm text-amber-700 mb-2">
-          No approved participating pharmacies are currently available
-          in this area. Please choose another area.
-        </p>
-      )}
+                {!loadingPharmacies &&
+                  !pharmacyError &&
+                  form.area &&
+                  pharmacies.length === 0 && (
+                    <p className="text-sm text-amber-700 mb-2">
+                      No approved participating pharmacies are currently
+                      available in this area. Please choose another area.
+                    </p>
+                  )}
 
-    <select
-      id="pharmacy"
-      required
-      value={form.pharmacy}
-      disabled={loadingPharmacies || pharmacies.length === 0}
-      onChange={(e) => update("pharmacy", e.target.value)}
-      className={inputClass}
-    >
-      <option value="">Select a pharmacy</option>
+                <select
+                  id="pharmacy"
+                  required
+                  value={form.pharmacy}
+                  disabled={loadingPharmacies || pharmacies.length === 0}
+                  onChange={(e) => update("pharmacy", e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Select a pharmacy</option>
 
-      {pharmacies.map((pharmacy) => (
-        <option key={pharmacy.id} value={pharmacy.id}>
-          {pharmacy.pharmacyName}
-          {pharmacy.city ? ` - ${pharmacy.city}` : ""}
-        </option>
-      ))}
-    </select>
-  </div>
-)}
-
+                  {pharmacies.map((pharmacy) => (
+                    <option key={pharmacy.id} value={pharmacy.id}>
+                      {pharmacy.pharmacyName}
+                      {pharmacy.city ? ` - ${pharmacy.city}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </section>
 
           {/* 04 Contact Details */}
@@ -600,14 +618,75 @@ useEffect(() => {
               Submit Request
             </button>
 
-            {showNotice && (
+            {showNotice && receipt && (
               <div
                 role="status"
-                className="mt-5 p-4 bg-emerald-50 border border-emerald-200 rounded-md text-sm text-emerald-800"
+                className="mt-5 p-5 bg-emerald-50 border border-emerald-200 rounded-md text-sm text-emerald-900"
               >
-                Your medicine request has been submitted successfully. If the
-                medicine is available, pharmacy staff may contact you using your
-                selected contact method.
+                <h3 className="text-lg font-bold mb-2">
+                  Medicine Request Submitted Successfully!
+                </h3>
+
+                <p className="mb-4">{receipt.message}</p>
+
+                <div className="space-y-4">
+                  <div>
+                    <p className="font-semibold mb-1">Request Reference</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="bg-white border rounded px-3 py-2 break-all">
+                        {receipt.requestReference}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(receipt.requestReference)
+                        }
+                        className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 rounded"
+                      >
+                        Copy Reference
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="font-semibold mb-1">Tracking Token</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="bg-white border rounded px-3 py-2 break-all">
+                        {receipt.trackingToken}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(receipt.trackingToken)}
+                        className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 rounded"
+                      >
+                        Copy Token
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <p>
+                      <strong>Status:</strong> {receipt.requestStatus}
+                    </p>
+                    <p>
+                      <strong>Submitted:</strong>{" "}
+                      {new Date(receipt.submittedAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="mt-4 font-semibold text-red-700">
+                  Important: Save both credentials securely. You will need them
+                  to track your request. The tracking token cannot be recovered
+                  if lost.
+                </p>
+
+                <a
+                  href="/track-request"
+                  className="inline-block mt-4 bg-[#006747] hover:bg-[#005338] text-white px-5 py-3 rounded-md font-semibold"
+                >
+                  Track My Request
+                </a>
               </div>
             )}
           </div>
