@@ -7,11 +7,18 @@ import StockAdjustment from '../models/StockAdjustment';
 import StockMovement from '../models/StockMovement';
 import requirePermission from '../middleware/permissionMiddleware';
 import { PERMISSIONS } from '../config/permissions';
-import type { AuthRequest } from '../middleware/authMiddleware';
+import {
+  authenticate,
+  requireSelectedPharmacy,
+  type AuthRequest
+} from '../middleware/authMiddleware';
+import matchPharmacyParam from '../middleware/matchPharmacyParam';
+import auditLogger from '../utils/auditLogger';
 import { checkAdjustmentTransition, InventoryWorkflowError, validateAdjustmentQuantity, type AdjustmentStatus } from '../services/adjustmentRules';
 import { stockPostingService } from '../services/stockPostingService';
 
 const router = Router({ mergeParams: true });
+router.use(authenticate, requireSelectedPharmacy, matchPharmacyParam);
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i);
 const rejectSchema = z.object({ comment: z.string().trim().min(3).max(500) }).strict();
 const draftSchema = z.object({
@@ -59,6 +66,15 @@ router.post('/', requirePermission(PERMISSIONS.INVENTORY_ADJUST), async (req, re
       adjustmentNumber: `ADJ-${Date.now()}-${randomBytes(5).toString('hex')}`,
       approvalStatus: 'DRAFT', createdBy: actorId
     });
+    await auditLogger({
+      userId: actorId,
+      pharmacyId,
+      action: 'STOCK_ADJUSTMENT_CREATED',
+      entity: 'StockAdjustment',
+      entityId: String(adjustment._id),
+      description: `Created ${adjustmentType} draft (${quantityDelta > 0 ? '+' : ''}${quantityDelta}): ${reason}`,
+      ipAddress: req.ip
+    });
     res.status(201).json({ success: true, data: adjustment });
   } catch (error) { fail(res, error); }
 });
@@ -84,6 +100,20 @@ async function transition(req: AuthRequest, res: any, target: 'PENDING' | 'APPRO
       { new: true, runValidators: true }
     );
     if (!updated) throw new InventoryWorkflowError('Adjustment changed concurrently; retry', 409);
+    const actionMap: Record<'PENDING' | 'APPROVED' | 'REJECTED', string> = {
+      PENDING: 'STOCK_ADJUSTMENT_SUBMITTED',
+      APPROVED: 'STOCK_ADJUSTMENT_APPROVED',
+      REJECTED: 'STOCK_ADJUSTMENT_REJECTED'
+    };
+    await auditLogger({
+      userId: actorId,
+      pharmacyId,
+      action: actionMap[target],
+      entity: 'StockAdjustment',
+      entityId: String(updated._id),
+      description: `Transitioned stock adjustment ${updated.adjustmentNumber || id} to ${target}`,
+      ipAddress: req.ip
+    });
     res.json({ success: true, data: updated });
   } catch (error) { fail(res, error); }
 }
@@ -125,6 +155,17 @@ router.post('/:adjustmentId/post', requirePermission(PERMISSIONS.INVENTORY_ADJUS
           reason: adjustment.reason
         }, session);
       });
+      if (result && result.applied !== false) {
+        await auditLogger({
+          userId: actorId,
+          pharmacyId,
+          action: 'STOCK_ADJUSTMENT_POSTED',
+          entity: 'StockAdjustment',
+          entityId: id,
+          description: `Posted approved stock adjustment ${id} (movementId=${result.movementId})`,
+          ipAddress: req.ip
+        });
+      }
       res.json({ success: true, data: result });
     } finally { await session.endSession(); }
   } catch (error) { fail(res, error); }
