@@ -60,19 +60,12 @@ const RequestMedicine: React.FC = () => {
 
   useEffect(() => {
     if (!form.area) {
-      setPharmacies([]);
-      setPharmacyError("");
-      setLoadingPharmacies(false);
       return;
     }
 
     const controller = new AbortController();
 
     const loadPharmacies = async () => {
-      setLoadingPharmacies(true);
-      setPharmacyError("");
-      setPharmacies([]);
-
       try {
         const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -114,6 +107,12 @@ const RequestMedicine: React.FC = () => {
   ) => {
     setForm((previous) => ({ ...previous, [key]: value }));
     setShowNotice(false);
+
+    if (key === "area") {
+      setPharmacies([]);
+      setPharmacyError("");
+      setLoadingPharmacies(Boolean(value));
+    }
   };
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -371,12 +370,8 @@ const RequestMedicine: React.FC = () => {
                 required
                 value={form.area}
                 onChange={(e) => {
-                  setForm((previous) => ({
-                    ...previous,
-                    area: e.target.value,
-                    pharmacy: "",
-                  }));
-                  setShowNotice(false);
+                  update("area", e.target.value);
+                  update("pharmacy", "");
                 }}
                 className={inputClass}
               >
