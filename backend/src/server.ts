@@ -49,6 +49,9 @@ dotenv.config({
 
 const app = express();
 
+// Trust first reverse proxy (Render/Vercel) so rate-limiters and audit IPs use the real client IP.
+app.set('trust proxy', 1);
+
 // Middleware
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:8080')
     .split(',').map((origin) => origin.trim()).filter(Boolean);
