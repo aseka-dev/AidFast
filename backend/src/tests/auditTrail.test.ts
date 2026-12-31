@@ -599,16 +599,16 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
     await t.test('TC-AUD-12: Stock adjustment requests are audited and staff cannot create them', async (t) => {
         const initialCount = auditEvents.length;
         const adjustmentId = newId();
-        t.mock.method(stockAdjustmentService, 'createStockAdjustment', async () => new StockAdjustment({
-            _id: adjustmentId,
+        t.mock.method(Batch, 'findOne', () => makeDocQuery({
+            _id: batchId,
             pharmacyId: pharmacyA,
-            batchId,
-            createdBy: pharmacistUserId,
-            adjustmentNumber: 'ADJ-AUDIT-1',
-            adjustmentType: 'STOCK_COUNT',
-            quantityDelta: -2,
-            reason: 'Physical count discrepancy',
-            approvalStatus: 'PENDING'
+            medicineId,
+            currentQuantity: 20,
+            batchStatus: 'ACTIVE'
+        }));
+        t.mock.method(StockAdjustment, 'create', async (doc: any) => new StockAdjustment({
+            _id: adjustmentId,
+            ...doc
         }));
 
         const body = {
