@@ -33,6 +33,8 @@ export interface PublicPharmacyDTO {
     address: string;
     city: string;
     district: string;
+    latitude?: number;
+    longitude?: number;
     phone?: string;
     openingHours?: unknown[];
 }
