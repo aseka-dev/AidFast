@@ -279,7 +279,7 @@ export async function trackMedicineRequest(
   // Validate the tracking credentials.
   if (
     typeof requestReference !== "string" ||
-    !/^AF-REQ-[A-F0-9]{64}$/.test(requestReference) ||
+    !/^AF-REQ-[A-F0-9]{32}$/.test(requestReference) ||
     typeof trackingToken !== "string" ||
     !/^[a-f0-9]{64}$/.test(trackingToken)
   ) {
