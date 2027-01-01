@@ -23,22 +23,25 @@ export async function refreshPublicAvailabilitySnapshot(
   if (!mongoose.isValidObjectId(pharmacyId) || !mongoose.isValidObjectId(medicineId)) {
     throw new InventoryWorkflowError('Invalid pharmacy or medicine ID');
   }
-  const linkQuery = PharmacyMedicine.findOne({ pharmacyId, medicineId });
-  const settingQuery = PharmacySetting.findOne({ pharmacyId });
-  const medicineQuery = MedicineCatalog.findOne({ _id: medicineId, status: 'ACTIVE' });
-  const batchQuery = Batch.find({ pharmacyId, medicineId });
-  if (session) {
-    linkQuery.session(session);
-    settingQuery.session(session);
-    medicineQuery.session(session);
-    batchQuery.session(session);
+  if (!session) {
+    // A manual refresh must retry against fresh balances if a sale commits concurrently.
+    return mongoose.connection.transaction(tx => refreshPublicAvailabilitySnapshot(pharmacyId, medicineId, tx));
   }
-  const [link, settings, medicine, batches] = await Promise.all([
-    linkQuery.lean(), settingQuery.lean(), medicineQuery.select('_id').lean(), batchQuery.lean()
-  ]);
+  if (!session.inTransaction()) throw new InventoryWorkflowError('Availability refresh requires a transaction', 409);
+  pharmacyId = new mongoose.Types.ObjectId(pharmacyId).toHexString();
+  medicineId = new mongoose.Types.ObjectId(medicineId).toHexString();
+  const key = { pharmacyId, medicineId };
+  // A MongoDB transaction session can run only one operation at a time.
+  const link = await PharmacyMedicine.findOne(key).session(session).lean();
+  const settings = await PharmacySetting.findOne({ pharmacyId }).session(session).lean();
+  const medicine = await MedicineCatalog.exists({ _id: medicineId, status: 'ACTIVE' }).session(session);
+  const batches = await Batch.find({ ...key, currentQuantity: { $gt: 0 }, batchStatus: 'ACTIVE' })
+    .select('pharmacyId medicineId currentQuantity batchStatus safetyStatus expiryDate -_id')
+    .session(session).lean();
   const now = new Date();
-  const visible = Boolean(link && link.status === 'ACTIVE' && link.isPubliclyVisible &&
-    medicine && (settings?.publicAvailabilityEnabled ?? true));
+  // Store the product opt-in. The public API checks the live pharmacy switch separately,
+  // so either direction of a settings change takes effect without a new stock movement.
+  const visible = Boolean(link?.status === 'ACTIVE' && link.isPubliclyVisible && medicine);
   const threshold = link?.minimumStockLevel ?? settings?.lowStockThreshold ?? 10;
   const lots: EligibleStockLot[] = batches.map(batch => ({
     pharmacyId: String(batch.pharmacyId),
@@ -58,14 +61,14 @@ export async function refreshPublicAvailabilitySnapshot(
       $setOnInsert: { pharmacyId, medicineId },
       $inc: { sourceVersion: 1 }
     },
-    { new: true, upsert: true, runValidators: true, ...(session ? { session } : {}) }
+    { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: false, session }
   );
   if (!snapshot) throw new InventoryWorkflowError('Could not save availability snapshot', 500);
   return {
     pharmacyId,
     medicineId,
     availabilityStatus: snapshot.availabilityStatus,
-    isPubliclyVisible: snapshot.isPubliclyVisible,
+    isPubliclyVisible: snapshot.isPubliclyVisible && settings?.publicAvailabilityEnabled !== false,
     lastUpdatedAt: snapshot.lastUpdatedAt,
     sourceVersion: snapshot.sourceVersion
   };

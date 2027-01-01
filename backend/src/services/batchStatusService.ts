@@ -28,6 +28,9 @@ export async function changeBatchOperationalStatus(input: ManualBatchStatusReque
     return await session.withTransaction(async () => {
       const batch = await Batch.findOne({ _id: input.batchId, pharmacyId: input.pharmacyId }).session(session);
       if (!batch) throw new InventoryWorkflowError('Batch not found in selected pharmacy', 404);
+      if (batch.safetyStatus === 'MATCHED' && batch.batchStatus !== input.requestedStatus) {
+        throw new InventoryWorkflowError('Resolve the safety hold through its notice first', 409);
+      }
       assertManualBatchTransition(batch.batchStatus, input.requestedStatus,
         batch.safetyStatus, batch.currentQuantity, batch.expiryDate, colomboToday(new Date()));
       if (batch.batchStatus === input.requestedStatus) {
