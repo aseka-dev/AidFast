@@ -13,4 +13,5 @@ const pharmacyMedicineSchema = new Schema({
 });
 
 pharmacyMedicineSchema.index({ pharmacyId: 1, medicineId: 1 }, { unique: true });
+pharmacyMedicineSchema.index({ pharmacyId: 1, status: 1, medicineId: 1 });
 export default mongoose.model('PharmacyMedicine', pharmacyMedicineSchema);

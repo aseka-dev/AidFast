@@ -22,4 +22,5 @@ medicineCatalogSchema.index({ genericName: 1, brandTradeName: 1 });
 medicineCatalogSchema.index({ genericName: 1 });
 medicineCatalogSchema.index({ brandTradeName: 1 });
 
+medicineCatalogSchema.index({ status: 1, medicineName: 1, _id: 1 });
 export default mongoose.model('MedicineCatalog', medicineCatalogSchema);
