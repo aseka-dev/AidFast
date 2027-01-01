@@ -1,7 +1,8 @@
 import { randomBytes } from 'crypto';
 import mongoose from 'mongoose';
 import { Response } from 'express';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
+import { reverseGrnStock } from '../services/grnReversal';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { canChangeGRNStatus, GRN_STATUS } from '../constants/grnStatus';
 import GRN from '../models/Grn';
@@ -82,14 +83,12 @@ async function validateReferences(
   if (!supplier) throw new GrnRequestError(400, 'Supplier does not belong to this pharmacy or is inactive');
 
   const medicineIds = [...new Set(input.items.map(item => item.medicineId))];
-  const [catalogCount, linkedCount] = await Promise.all([
-    MedicineCatalog.countDocuments({ _id: { $in: medicineIds }, status: 'ACTIVE' }).session(session),
-    PharmacyMedicine.countDocuments({
-      pharmacyId,
-      medicineId: { $in: medicineIds },
-      status: 'ACTIVE',
-    }).session(session),
-  ]);
+  const catalogCount = await MedicineCatalog.countDocuments({
+    _id: { $in: medicineIds }, status: 'ACTIVE'
+  }).session(session);
+  const linkedCount = await PharmacyMedicine.countDocuments({
+    pharmacyId, medicineId: { $in: medicineIds }, status: 'ACTIVE'
+  }).session(session);
   if (catalogCount !== medicineIds.length || linkedCount !== medicineIds.length) {
     throw new GrnRequestError(400, 'Each medicine must be active in the catalog and linked to this pharmacy');
   }
@@ -509,4 +508,14 @@ export const confirmGrn = handler(async (req, res) => {
     await session.endSession();
   }
   res.json({ success: true, message: 'GRN confirmed and accepted quantities posted to inventory', data: result });
+});
+
+export const reverseGrn = handler(async (req, res) => {
+  const filter = grnFilter(req);
+  const { reason } = z.object({ reason: z.string().trim().min(5).max(500) }).strict().parse(req.body);
+  const data = await reverseGrnStock({
+    pharmacyId: String(filter.pharmacyId), grnId: String(filter._id), userId: req.user!.userId,
+    reason, ipAddress: req.ip
+  });
+  res.json({ success: true, message: 'GRN reversed successfully', data });
 });

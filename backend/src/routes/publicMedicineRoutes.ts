@@ -119,14 +119,7 @@ const searchMedicines: RequestHandler = async (req, res) => {
         ];
 
         // Keep only active, approved, publicly visible pharmacies.
-        const eligiblePharmacies = await mongoose.connection
-            .collection('pharmacies')
-            .find({
-                _id: { $in: pharmacyIds },
-                ...publicPharmacyFilter
-            })
-            .project({ _id: 1 })
-            .toArray();
+        const eligiblePharmacies = await publicPharmacies(pharmacyIds);
 
         if (eligiblePharmacies.length === 0) {
             res.status(200).json({
@@ -249,14 +242,7 @@ const getMedicineAvailability: RequestHandler = async (req, res) => {
             snapshot => snapshot.pharmacyId
         );
 
-        const eligiblePharmacies = await mongoose.connection
-            .collection('pharmacies')
-            .find({
-                _id: { $in: pharmacyIds },
-                ...publicPharmacyFilter
-            })
-            .project({ _id: 1 })
-            .toArray();
+        const eligiblePharmacies = await publicPharmacies(pharmacyIds);
 
         const eligiblePharmacyIds = new Set(
             eligiblePharmacies.map(pharmacy => String(pharmacy._id))

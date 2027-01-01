@@ -1,8 +1,8 @@
-import { Router, Request, Response } from "express";
+import { Router } from "express";
 import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
 import matchPharmacyParam from '../middleware/matchPharmacyParam';
 import requirePermission from '../middleware/permissionMiddleware';
-import { confirmGrn, createGrn, getConfirmedGrn, getGrn, getPurchaseHistory, listConfirmedGrns, listGrns, requestGrnChanges, submitGrn, updateGrn } from '../controllers/grnController';
+import { reverseGrn, confirmGrn, createGrn, getConfirmedGrn, getGrn, getPurchaseHistory, listConfirmedGrns, listGrns, requestGrnChanges, submitGrn, updateGrn } from '../controllers/grnController';
 
 const router = Router({ mergeParams: true });
 
@@ -22,11 +22,6 @@ router.post("/:id/request-changes", requirePermission('grn:verify'), requestGrnC
 
 router.post("/:id/confirm", requirePermission('grn:confirm'), confirmGrn);
 
-router.post("/:id/reverse", requirePermission('grn:reverse'), (req: Request, res: Response) => {
-  res.status(501).json({
-    success: false,
-    message: "Reverse GRN API not implemented yet",
-  });
-});
+router.post("/:id/reverse", requirePermission('grn:reverse'), reverseGrn);
 
 export default router;

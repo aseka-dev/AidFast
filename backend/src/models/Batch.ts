@@ -27,4 +27,5 @@ batchSchema.index({ pharmacyId: 1, medicineId: 1, expiryDate: 1 });
 batchSchema.index({ pharmacyId: 1, medicineId: 1, receivedDate: 1 });
 batchSchema.index({ pharmacyId: 1, batchNumber: 1 }); // NOT unique
 
+batchSchema.index({ pharmacyId: 1, expiryDate: 1, _id: 1 });
 export default mongoose.model('Batch', batchSchema);

@@ -33,6 +33,7 @@ import StockAdjustment from '../models/StockAdjustment';
 import { stockPostingService } from '../services/stockPostingService';
 import * as salesService from '../services/salesService';
 import * as returnsService from '../services/returnsService';
+import * as stockAdjustmentService from '../services/stockAdjustmentService';
 import errorHandler from '../middleware/errorHandler';
 
 const newId = () => new mongoose.Types.ObjectId().toString();
