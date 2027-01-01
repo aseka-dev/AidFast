@@ -17,71 +17,65 @@ const FindMedicine: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const query = searchParams.get('q') ?? '';
+  const validationError =
+  query.trim().length > 0 && query.trim().length < 2
+    ? 'Enter at least two characters to search.'
+    : '';
   const [searchInput, setSearchInput] = useState(query);
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setSearchInput(query);
+  if (query.trim().length < 2) {
+    return;
+  }
 
-    if (!query.trim()) {
-      setMedicines([]);
-      setError('');
-      setLoading(false);
-      return;
-    }
+  const controller = new AbortController();
 
-    if (query.trim().length < 2) {
-      setMedicines([]);
-      setError('Enter at least two characters to search.');
-      setLoading(false);
-      return;
-    }
+  const loadMedicines = async () => {
+    setLoading(true);
+    setError('');
 
-    const controller = new AbortController();
+    try {
+      const response = await fetch(
+        apiUrl(`/api/v1/public/medicines?q=${encodeURIComponent(query.trim())}`),
+        { signal: controller.signal },
+      );
 
-    const loadMedicines = async () => {
-      setLoading(true);
-      setError('');
+      const result = await response.json();
 
-      try {
-        const response = await fetch(
-          apiUrl(`/api/v1/public/medicines?q=${encodeURIComponent(query.trim())}`),
-          { signal: controller.signal },
-        );
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(
-            result.message || 'Unable to retrieve medicines.',
-          );
-        }
-
-        setMedicines(result.data || []);
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          return;
-        }
-
-        setMedicines([]);
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to retrieve medicines.',
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Unable to retrieve medicines.');
       }
-    };
 
-    loadMedicines();
+      setMedicines(result.data || []);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
 
-    return () => controller.abort();
-  }, [query]);
+      setMedicines([]);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to retrieve medicines.',
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  };
+
+  void Promise.resolve().then(() => {
+    if (!controller.signal.aborted) {
+      return loadMedicines();
+    }
+  });
+
+  return () => controller.abort();
+}, [query]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,12 +182,12 @@ const FindMedicine: React.FC = () => {
               <div className="py-12 text-center text-gray-500">
                 Loading medicines...
               </div>
-            ) : error ? (
+            ) : validationError || error ? (
               <div
                 className="py-12 text-center text-red-600"
                 role="alert"
               >
-                {error}
+                {validationError || error}
               </div>
             ) : !query.trim() ? (
               <div className="py-12 text-center">
