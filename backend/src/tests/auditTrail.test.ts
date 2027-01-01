@@ -12,6 +12,12 @@ import returnsRoutes from '../routes/returnsRoutes';
 import stockAdjustmentRoutes from '../routes/stockAdjustmentRoutes';
 import safetyRoutes from '../routes/safetyRoutes';
 
+
+// Middleware
+import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
+import matchPharmacyParam from '../middleware/matchPharmacyParam';
+import requirePermission from '../middleware/permissionMiddleware';
+
 // Models
 import User from '../models/User';
 import Pharmacy from '../models/Pharmacy';
@@ -351,11 +357,11 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
     const app = express();
     app.use(express.json());
 
-    app.use('/api/v1/pharmacies/:pharmacyId/grns', grnRoutes);
-    app.use('/api/v1/pharmacies/:pharmacyId/sales', salesRoutes);
-    app.use('/api/v1/pharmacies/:pharmacyId/returns', returnsRoutes);
-    app.use('/api/v1/pharmacies/:pharmacyId/stock-adjustments', stockAdjustmentRoutes);
-    app.use('/api/v1', safetyRoutes);
+        app.use('/api/v1/pharmacies/:pharmacyId/grns', grnRoutes);
+        app.use('/api/v1/pharmacies/:pharmacyId/sales', salesRoutes);
+        app.use('/api/v1/pharmacies/:pharmacyId/returns', returnsRoutes);
+        app.use('/api/v1/pharmacies/:pharmacyId/stock-adjustments', stockAdjustmentRoutes);
+        app.use('/api/v1', safetyRoutes);
 
     app.use(errorHandler);
 

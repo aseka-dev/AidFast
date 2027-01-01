@@ -1,3 +1,4 @@
+
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface ISafetyNoticeMatch extends Document {
@@ -12,61 +13,53 @@ export interface ISafetyNoticeMatch extends Document {
     reason?: string;
 }
 
-const safetyNoticeMatchSchema = new Schema<ISafetyNoticeMatch>(
+const SafetyNoticeMatchSchema = new Schema<ISafetyNoticeMatch>(
     {
         pharmacyId: {
             type: Schema.Types.ObjectId,
             ref: 'Pharmacy',
-            required: true
+            required: true,
         },
         safetyNoticeId: {
             type: Schema.Types.ObjectId,
             ref: 'SafetyNotice',
-            required: true
+            required: true,
         },
         batchId: {
             type: Schema.Types.ObjectId,
             ref: 'Batch',
-            required: true
+            required: true,
         },
         matchStatus: {
             type: String,
             enum: ['POTENTIAL', 'CONFIRMED', 'DISMISSED', 'RESOLVED'],
-            default: 'POTENTIAL'
+            default: 'POTENTIAL',
         },
         actionTaken: {
             type: String,
             enum: ['NONE', 'BLOCKED', 'QUARANTINED', 'RELEASED'],
-            default: 'NONE'
+            default: 'NONE',
         },
-        matchedAt: {
-            type: Date,
-            default: Date.now
-        },
-        actionAt: {
-            type: Date
-        },
+        matchedAt: { type: Date, default: Date.now },
+        actionAt: Date,
         actionTakenBy: {
             type: Schema.Types.ObjectId,
-            ref: 'User'
+            ref: 'User',
         },
-        reason: {
-            type: String,
-            trim: true
-        }
+        reason: String,
     },
-    {
-        timestamps: true,
-        collection: 'safetyNoticeMatches'
-    }
+    { timestamps: true, collection: 'safetyNoticeMatches' }
 );
 
-safetyNoticeMatchSchema.index(
+SafetyNoticeMatchSchema.index(
     { pharmacyId: 1, safetyNoticeId: 1, batchId: 1 },
     { unique: true }
 );
 
-export default mongoose.model<ISafetyNoticeMatch>(
-    'SafetyNoticeMatch',
-    safetyNoticeMatchSchema
-);
+SafetyNoticeMatchSchema.index({ batchId: 1, matchStatus: 1 });
+
+export default mongoose.models.SafetyNoticeMatch ||
+    mongoose.model<ISafetyNoticeMatch>(
+        'SafetyNoticeMatch',
+        SafetyNoticeMatchSchema
+    );
