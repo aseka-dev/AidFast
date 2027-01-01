@@ -11,6 +11,7 @@ import {
   FindMedicine,
   Pharmacies,
   ViewPharmacy,
+  ViewAvailability,
   RequestMedicine,
   TrackRequest,
   AboutUs,
@@ -38,6 +39,7 @@ import {
   ExpiryStockAlerts,
   CommunityDemandPage,
   SafetyNoticesPage,
+  CommunityRequestsPage,
   ReportsPage,
 } from "./pharmacy";
 
@@ -60,6 +62,10 @@ export const App: React.FC = () => {
               <Route path="/find-medicines" element={<FindMedicine />} />
               <Route path="/pharmacies" element={<Pharmacies />} />
               <Route path="/pharmacies/:id" element={<ViewPharmacy />} />
+              <Route
+  path="/medicines/:id/availability"
+  element={<ViewAvailability />}
+/>
               <Route path="/how-it-works" element={<HowItWorks />} />
               <Route path="/about-us" element={<AboutUs />} />
               <Route path="/request-medicine" element={<RequestMedicine />} />
@@ -206,14 +212,21 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
+                  path="community-requests"
+                  element={
+                    <ProtectedRoute requiredPermission="requests:read">
+                      <CommunityRequestsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="community-demand"
                   element={
                     <ProtectedRoute requiredPermission="requests:read">
                       <CommunityDemandPage />
                     </ProtectedRoute>
                   }
-                />
-                <Route
+                />                <Route
                   path="safety-notices"
                   element={
                     <ProtectedRoute requiredPermission="safety:read">
@@ -252,3 +265,7 @@ export const App: React.FC = () => {
 };
 
 export default App;
+
+
+
+
