@@ -91,7 +91,6 @@ export function historyPath(page: number, status: string, batchId: string) {
   return root + '?' + query;
 }
 
-// The inventory client supplies the active pharmacy, authorization header and API base.
 export function useAdjustmentActions() {
   const api = useInventoryApi();
   const send = async <T>(path: string, payload: object) =>
@@ -100,11 +99,8 @@ export function useAdjustmentActions() {
   return {
     create: (draft: Draft) => send<{ adjustmentNumber: string }>(root, draft),
     review: (id: string, action: Exclude<Decision, 'post'>, comment?: string) =>
-      send(transitionPath(id, action), action === 'reject' ? { comment } : {}),
-    post: (id: string, expectedQuantity: number) => send<Receipt>(transitionPath(id, 'post'), { expectedQuantity })
+      send(adjustmentPath(id) + '/' + action, action === 'reject' ? { comment } : {}),
+    post: (id: string, expectedQuantity: number) =>
+      send<Receipt>(adjustmentPath(id) + '/post', { expectedQuantity })
   };
-}
-
-function transitionPath(id: string, action: Decision) {
-  return adjustmentPath(id) + '/' + action;
 }

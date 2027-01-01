@@ -1,4 +1,7 @@
 import mongoose, { type ClientSession } from 'mongoose';
+import PharmacyMedicine from '../models/PharmacyMedicine';
+import MedicineCatalog from '../models/MedicineCatalog';
+import Supplier from '../models/Supplier';
 import Batch from '../models/Batch';
 import Grn from '../models/Grn';
 import GrnItem from '../models/GrnItem';
@@ -31,6 +34,26 @@ export async function inspectLedger(pharmacy: string, session: ClientSession) {
   const issue = (code: string, batch: unknown, ref?: unknown) =>
     issues.push({ code, batchId: str(batch), ...(ref ? { referenceId: str(ref) } : {}) });
   const batches = index(await Batch.find(filter).session(session).lean());
+  // Inactive links still legitimately own historical batches. A missing or foreign link never does.
+  const links = await PharmacyMedicine.find(filter).select('medicineId').session(session).lean();
+  const linked = new Set(links.map(link => str(link.medicineId)));
+  const products = index(await MedicineCatalog.find({ _id: { $in: [...linked] } }).select('_id').session(session).lean());
+  const suppliers = index(await Supplier.find(filter).select('_id').session(session).lean());
+  for (const link of links) {
+    if (!products.has(str(link.medicineId))) issue('MISSING_PRODUCT', '', link.medicineId);
+  }
+  const units = new Map<string, string>();
+  for (const [batchId, batch] of batches) {
+    const product = str(batch.medicineId);
+    if (!linked.has(product)) issue('MISSING_PHARMACY_LINK', batchId, product);
+    if (!suppliers.has(str(batch.supplierId))) issue('SUPPLIER_LINK', batchId, batch.supplierId);
+    if (batch.receiptReversedAt && batch.currentQuantity !== 0) issue('REVERSED_STOCK', batchId);
+    if (!batch.receiptReversedAt && batch.currentQuantity > 0) {
+      const unit = batch.unitOfMeasure?.trim().toLowerCase();
+      if (!unit || (units.has(product) && units.get(product) !== unit)) issue('INCOMPATIBLE_UNITS', batchId);
+      else units.set(product, unit);
+    }
+  }
   const movements = await StockMovement.find(filter).sort({ batchId: 1, occurredAt: 1, _id: 1 }).session(session).lean();
   const expected = new Map<string, Expected>();
   function add(type: MovementType, batch: unknown, medicine: unknown, referenceType: string,
@@ -42,15 +65,22 @@ export async function inspectLedger(pharmacy: string, session: ClientSession) {
       referenceId: str(reference), delta, movementId });
   }
 
-  const grns = index(await Grn.find(filter).select('status inventoryPosted').session(session).lean());
+  const grns = index(await Grn.find(filter).select('status inventoryPosted supplierId createdBy confirmedBy verifiedBy confirmedAt').session(session).lean());
   const lines = index(await GrnItem.find(filter).session(session).lean());
   const receipts = new Map(movements.filter(m => m.movementType === 'GRN_RECEIPT')
     .map(m => [str(m.batchId), m]));
   for (const line of lines.values()) {
     const grn = grns.get(str(line.grnId));
-    if (!grn || !['CONFIRMED', 'REVERSED'].includes(grn.status) || !line.acceptedQuantity) continue;
+    if (!grn) { issue('ORPHAN_GRN_ITEM', line.batchId ?? '', line._id); continue; }
+    if (!['CONFIRMED', 'REVERSED'].includes(grn.status) || line.acceptedQuantity === 0) continue;
+    if (!grn.confirmedAt || !grn.createdBy || !grn.verifiedBy ||
+        str(grn.confirmedBy) !== str(grn.verifiedBy) || str(grn.createdBy) === str(grn.verifiedBy)) {
+      issue('GRN_APPROVAL', line.batchId, line._id);
+    }
     const batch = batches.get(str(line.batchId));
     if (!batch || str(batch.grnItemId) !== str(line._id) || batch.initialQuantity !== line.acceptedQuantity ||
+        str(batch.medicineId) !== str(line.medicineId) || str(batch.supplierId) !== str(grn.supplierId) ||
+        batch.batchNumber !== line.batchNumber || batch.unitOfMeasure !== (line.unitOfMeasure || 'unit') ||
         line.receivedQuantity - line.rejectedQuantity !== line.acceptedQuantity ||
         (grn.status === 'CONFIRMED') !== grn.inventoryPosted ||
         (grn.status === 'REVERSED') !== Boolean(batch.receiptReversedAt)) {
@@ -76,6 +106,7 @@ export async function inspectLedger(pharmacy: string, session: ClientSession) {
     add('SALE', allocation.batchId, item.medicineId, 'SALE_ITEM', item._id, -allocation.quantity);
   }
   for (const item of items.values()) {
+    if (!sales.has(str(item.saleId))) issue('ORPHAN_SALE_ITEM', '', item._id);
     if (sales.get(str(item.saleId))?.status === 'COMPLETED' && sold.get(str(item._id)) !== item.quantity) {
       issue('SALE_ALLOCATION_TOTAL', '', item._id);
     }
@@ -125,7 +156,12 @@ export async function inspectLedger(pharmacy: string, session: ClientSession) {
   for (const d of await DamagedStock.find({ ...filter, source: 'inventory' }).session(session).lean()) {
     add(d.reason === 'expired' ? 'EXPIRY' : 'DAMAGE', d.batchId, d.medicineId, 'DAMAGED_STOCK', d._id, -d.quantity);
   }
-  for (const a of await StockAdjustment.find({ ...filter, postedMovementId: { $exists: true } }).session(session).lean()) {
+  for (const a of await StockAdjustment.find(filter).session(session).lean()) {
+    if (!batches.has(str(a.batchId))) issue('ADJUSTMENT_BATCH', a.batchId, a._id);
+    if (!a.postedMovementId) {
+      if (a.postedAt) issue('ADJUSTMENT_MOVEMENT', a.batchId, a._id);
+      continue;
+    }
     if (a.approvalStatus !== 'APPROVED' || !a.submittedAt || !a.approvedAt || !a.approvedBy ||
         !a.postedAt || str(a.createdBy) === str(a.approvedBy)) issue('ADJUSTMENT_APPROVAL', a.batchId, a._id);
     add('ADJUSTMENT', a.batchId, batches.get(str(a.batchId))?.medicineId, 'STOCK_ADJUSTMENT',

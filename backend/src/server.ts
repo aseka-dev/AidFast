@@ -41,11 +41,11 @@ import matchPharmacyParam from './middleware/matchPharmacyParam';
 import errorHandler from './middleware/errorHandler';
 import communityRequestRoutes from './routes/communityRequestRoutes';
 
-dotenv.config({
+if (require.main === module) dotenv.config({
     path: path.resolve(__dirname, '../.env')
 });
 
-const app = express();
+export const app = express();
 
 const allowedOrigins = (
     process.env.CORS_ORIGINS ||
@@ -205,4 +205,4 @@ const startServer = async () => {
     }
 };
 
-startServer();
+if (require.main === module) void startServer();

@@ -15,6 +15,7 @@
     "test:day11": "npm run build && node scripts/run-stock-integration-tests.cjs --day11",
     "test:day12": "npm run build && node scripts/run-stock-integration-tests.cjs --day12",
     "test:m2": "npm run build && node scripts/run-stock-integration-tests.cjs --m2",
+    "demo:m2": "npm run build && node scripts/demo-m2.cjs",
     "inventory:check": "node dist/scripts/checkInventory.js"
   },
   "keywords": [],
