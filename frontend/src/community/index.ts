@@ -10,3 +10,7 @@ export { default as ViewPharmacy } from './pages/ViewPharmacy';
 export { default as RequestMedicine } from './pages/RequestMedicine';
 
 export { default as TrackRequest } from './pages/TrackRequest';
+
+export { default as AboutUs } from './pages/AboutUs';
+export { default as HowItWorks } from './pages/HowItWorks';
+export { default as ViewAvailability } from './pages/ViewAvailability';

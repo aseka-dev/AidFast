@@ -36,3 +36,6 @@ export { default as ExpiryStockAlerts } from './pages/ExpiryStockAlerts';
 // M5: Safety Notices
 export { default as SafetyNoticesPage } from './pages/SafetyNoticesPage';
 
+
+// M6: Community Request Response Management
+export { default as CommunityRequestsPage } from './pages/CommunityRequestsPage';
