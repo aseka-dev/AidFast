@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { apiUrl } from "../../shared/api";
 
 type Destination = "nearby" | "specific";
 type ResponseMethod = "Phone Call" | "Reference Only";
@@ -67,10 +68,8 @@ const RequestMedicine: React.FC = () => {
 
     const loadPharmacies = async () => {
       try {
-        const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
-
         const response = await fetch(
-          `${baseUrl}/api/v1/public/pharmacies?area=${encodeURIComponent(form.area)}`,
+          apiUrl(`/api/v1/public/pharmacies?area=${encodeURIComponent(form.area)}`),
           { signal: controller.signal },
         );
 
@@ -169,7 +168,7 @@ const RequestMedicine: React.FC = () => {
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/v1/public/medicine-requests`,
+        apiUrl("/api/v1/public/medicine-requests"),
         {
           method: "POST",
           headers: {
