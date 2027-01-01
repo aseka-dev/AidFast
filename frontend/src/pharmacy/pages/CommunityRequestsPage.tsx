@@ -20,6 +20,7 @@ interface CommunityRequest {
   requestStatus: string;
   deliveryStatus: string;
   contactStatus: string;
+  respondedAt?: string | null;
   submittedAt: string;
 }
 
@@ -52,7 +53,7 @@ export default function CommunityRequestsPage() {
   const [responseMessage, setResponseMessage] = useState<
     Record<string, string>
   >({});
-  const [respondedIds, setRespondedIds] = useState<string[]>([]);
+
   const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   const loadRequests = useCallback(
@@ -137,7 +138,7 @@ export default function CommunityRequestsPage() {
         );
       }
 
-      setRespondedIds((previous) => [...previous, requestId]);
+      await loadRequests();
       setSuccess("Your response has been submitted successfully.");
       setResponseMessage((previous) => ({ ...previous, [requestId]: "" }));
     } catch (err) {
@@ -205,14 +206,16 @@ export default function CommunityRequestsPage() {
             Awaiting Your Response
           </p>
           <p className="mt-2 text-3xl font-bold">
-            {requests.filter((r) => !respondedIds.includes(r.requestId)).length}
+            {requests.filter((r) => !r.respondedAt).length}
           </p>
         </div>
         <div className="rounded-xl border border-[#e2e8e3] bg-white p-5 shadow-sm">
           <p className="text-xs font-medium text-[#6b7a70]">
-            Responded This Session
+            Responded Requests
           </p>
-          <p className="mt-2 text-3xl font-bold">{respondedIds.length}</p>
+          <p className="mt-2 text-3xl font-bold">
+            {requests.filter((r) => !!r.respondedAt).length}
+          </p>
         </div>
       </div>
 
@@ -231,7 +234,7 @@ export default function CommunityRequestsPage() {
       ) : (
         <div className="flex flex-col gap-4">
           {requests.map((request) => {
-            const responded = respondedIds.includes(request.requestId);
+            const responded = !!request.respondedAt;
 
             return (
               <article
@@ -310,7 +313,7 @@ export default function CommunityRequestsPage() {
                 <div className="mt-5 border-t border-[#e2e8e3] pt-5">
                   {responded ? (
                     <p className="rounded-lg bg-green-50 p-3 text-sm font-medium text-green-700">
-                      Response submitted successfully during this session.
+                      Response submitted successfully.
                     </p>
                   ) : !canRespond ? (
                     <p className="text-sm text-[#6b7a70]">

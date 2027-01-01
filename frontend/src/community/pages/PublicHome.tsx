@@ -1,24 +1,73 @@
-
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import heroImage from '../../assets/pharmacy-hero.png';
+import { apiUrl } from '../../shared/api';
 
-const pharmacies = [
-  {
-    id: 'gimshani',
-    name: 'Gimshani Pharmacy',
-    location: 'Kandana, Sri Lanka',
-  },
-  {
-    id: 'ja-ela-community',
-    name: 'Ja-Ela Community Pharmacy',
-    location: 'Ja-Ela, Sri Lanka',
-  },
-];
+type Pharmacy = {
+  id: string;
+  pharmacyName: string;
+  address: string;
+  city?: string;
+  district?: string;
+};
+
+type PharmacyResponse = {
+  success: boolean;
+  message?: string;
+  data: Pharmacy[];
+};
 
 const PublicHome: React.FC = () => {
   const [search, setSearch] = useState('');
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
+  const [loadingPharmacies, setLoadingPharmacies] = useState(true);
+  const [pharmacyError, setPharmacyError] = useState('');
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadPharmacies = async () => {
+      try {
+        setLoadingPharmacies(true);
+        setPharmacyError('');
+
+        const response = await fetch(apiUrl('/api/v1/public/pharmacies'));
+
+        if (!response.ok) {
+          throw new Error('Unable to retrieve pharmacies.');
+        }
+
+        const result: PharmacyResponse = await response.json();
+
+        if (!result.success) {
+          throw new Error(result.message || 'Unable to retrieve pharmacies.');
+        }
+
+        if (!cancelled) {
+          setPharmacies(result.data || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setPharmacyError(
+            err instanceof Error
+              ? err.message
+              : 'Something went wrong while loading pharmacies.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingPharmacies(false);
+        }
+      }
+    };
+
+    loadPharmacies();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,7 +185,7 @@ const PublicHome: React.FC = () => {
           <div className="flex justify-between items-center gap-4 mb-12">
             <h2 className="text-3xl font-light">How AidFast Works</h2>
             <Link to="/how-it-works" className="text-emerald-800 text-sm font-semibold">
-              Learn More ›
+              Learn More &rsaquo;
             </Link>
           </div>
 
@@ -173,29 +222,56 @@ const PublicHome: React.FC = () => {
           </div>
 
           <Link to="/pharmacies" className="text-emerald-800 font-semibold text-sm">
-            View All Pharmacies ›
+            View All Pharmacies &rsaquo;
           </Link>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-8 mt-10">
-          {pharmacies.map((pharmacy) => (
-            <div key={pharmacy.id} className="border border-gray-200 rounded-xl p-8">
-              <h3 className="text-2xl font-light">{pharmacy.name}</h3>
-              <p className="text-gray-500 text-sm mt-2">⌖ {pharmacy.location}</p>
-              <p className="text-gray-500 text-sm mt-3">
-                Access approved medicine availability information and
-                contact the pharmacy before your visit.
-              </p>
+        {loadingPharmacies && (
+          <p className="text-gray-500 text-center py-10">
+            Loading approved pharmacies...
+          </p>
+        )}
 
-              <Link
-                to={`/pharmacies/${pharmacy.id}`}
-                className="inline-block mt-5 border border-emerald-600 text-emerald-800 rounded px-4 py-2 text-sm font-medium"
-              >
-                View Pharmacy
-              </Link>
-            </div>
-          ))}
-        </div>
+        {!loadingPharmacies && pharmacyError && (
+          <p className="text-red-600 text-center py-10">
+            {pharmacyError}
+          </p>
+        )}
+
+        {!loadingPharmacies && !pharmacyError && pharmacies.length === 0 && (
+          <p className="text-gray-500 text-center py-10">
+            No approved pharmacies are currently available.
+          </p>
+        )}
+
+        {!loadingPharmacies && !pharmacyError && pharmacies.length > 0 && (
+          <div className="grid md:grid-cols-2 gap-8 mt-10">
+            {pharmacies.map((pharmacy) => (
+              <div key={pharmacy.id} className="border border-gray-200 rounded-xl p-8">
+                <h3 className="text-2xl font-light">{pharmacy.pharmacyName}</h3>
+                <p className="text-gray-500 text-sm mt-2">
+                  &#9906; {pharmacy.address}
+                </p>
+                {(pharmacy.city || pharmacy.district) && (
+                  <p className="text-gray-500 text-sm mt-1">
+                    {[pharmacy.city, pharmacy.district].filter(Boolean).join(', ')}
+                  </p>
+                )}
+                <p className="text-gray-500 text-sm mt-3">
+                  Access approved medicine availability information and
+                  contact the pharmacy before your visit.
+                </p>
+
+                <Link
+                  to={`/pharmacies/${pharmacy.id}`}
+                  className="inline-block mt-5 border border-emerald-600 text-emerald-800 rounded px-4 py-2 text-sm font-medium"
+                >
+                  View Pharmacy
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Reminder */}

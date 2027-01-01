@@ -73,6 +73,7 @@ export const listCommunityRequests = async (
         requestStatus: medicineRequest.requestStatus,
         deliveryStatus: recipient.deliveryStatus,
         contactStatus: recipient.contactStatus,
+        respondedAt: recipient.respondedAt ?? null,
         submittedAt: medicineRequest.submittedAt,
       });
     }

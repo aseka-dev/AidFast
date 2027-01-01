@@ -1,5 +1,4 @@
-
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiUrl } from '../../shared/api';
 
@@ -9,8 +8,23 @@ type Pharmacy = {
   address: string;
   city: string;
   district: string;
+  latitude?: number;
+  longitude?: number;
   description?: string;
   openingHours?: unknown[];
+};
+
+type PharmacyMedicine = {
+  id: string;
+  medicineName: string;
+  genericName: string;
+  brandTradeName: string;
+  strength: string;
+  dosageForm: string;
+  prescriptionRequired: boolean;
+  availabilityStatus: 'AVAILABLE' | 'LOW_AVAILABILITY' | 'OUT_OF_STOCK';
+  lastUpdatedAt: string;
+  publicDescription: string;
 };
 
 const ViewPharmacy: React.FC = () => {
@@ -20,6 +34,9 @@ const ViewPharmacy: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [medicines, setMedicines] = useState<PharmacyMedicine[]>([]);
+  const [medicinesLoading, setMedicinesLoading] = useState(true);
+  const [medicinesError, setMedicinesError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -73,12 +90,70 @@ const ViewPharmacy: React.FC = () => {
     };
   }, [id]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadMedicines = async () => {
+      if (!id) {
+        setMedicinesLoading(false);
+        return;
+      }
+
+      try {
+        setMedicinesLoading(true);
+        setMedicinesError('');
+
+        const params = new URLSearchParams();
+
+        if (search.trim().length >= 2) {
+          params.set('q', search.trim());
+        }
+
+        const queryString = params.toString();
+        const endpoint =
+          `/api/v1/public/pharmacies/${encodeURIComponent(id)}/medicines` +
+          (queryString ? `?${queryString}` : '');
+
+        const response = await fetch(apiUrl(endpoint));
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || 'Unable to retrieve pharmacy medicines.'
+          );
+        }
+
+        if (!cancelled) {
+          setMedicines(result.data || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setMedicines([]);
+          setMedicinesError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load medicine availability.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setMedicinesLoading(false);
+        }
+      }
+    };
+
+    const timeout = window.setTimeout(loadMedicines, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [id, search]);
+
   if (loading) {
     return (
       <section className="max-w-5xl mx-auto px-6 py-24 text-center">
-        <p className="text-gray-500">
-          Loading pharmacy details...
-        </p>
+        <p className="text-gray-500">Loading pharmacy details...</p>
       </section>
     );
   }
@@ -86,9 +161,7 @@ const ViewPharmacy: React.FC = () => {
   if (error || !pharmacy) {
     return (
       <section className="max-w-5xl mx-auto px-6 py-24 text-center">
-        <h1 className="text-3xl text-[#103f35]">
-          Pharmacy Not Found
-        </h1>
+        <h1 className="text-3xl text-[#103f35]">Pharmacy Not Found</h1>
 
         <p className="text-gray-500 mt-4">
           {error || 'The pharmacy you are looking for could not be found.'}
@@ -113,6 +186,32 @@ const ViewPharmacy: React.FC = () => {
   const filteredHours = (pharmacy.openingHours || []).filter(
     (hour): hour is string => typeof hour === 'string'
   );
+
+  const availabilityLabel = (status: PharmacyMedicine['availabilityStatus']) => {
+    switch (status) {
+      case 'AVAILABLE':
+        return 'Available';
+      case 'LOW_AVAILABILITY':
+        return 'Low Availability';
+      case 'OUT_OF_STOCK':
+        return 'Out of Stock';
+      default:
+        return 'Availability Unknown';
+    }
+  };
+
+  const availabilityStyle = (status: PharmacyMedicine['availabilityStatus']) => {
+    switch (status) {
+      case 'AVAILABLE':
+        return 'bg-green-100 text-green-800';
+      case 'LOW_AVAILABILITY':
+        return 'bg-amber-100 text-amber-800';
+      case 'OUT_OF_STOCK':
+        return 'bg-red-100 text-red-800';
+      default:
+        return 'bg-gray-100 text-gray-700';
+    }
+  };
 
   return (
     <div className="bg-white text-[#103f35]">
@@ -141,16 +240,17 @@ const ViewPharmacy: React.FC = () => {
             )}
 
             <div className="flex flex-wrap gap-3 mt-7">
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  `${pharmacy.address}, ${location}`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="border border-emerald-600 text-emerald-800 px-6 py-3 rounded-md text-sm font-semibold hover:bg-emerald-50"
-              >
-                Get Directions
-              </a>
+              {typeof pharmacy.latitude === 'number' &&
+                typeof pharmacy.longitude === 'number' && (
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${pharmacy.latitude},${pharmacy.longitude}&travelmode=driving`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="border border-emerald-600 text-emerald-800 px-6 py-3 rounded-md text-sm font-semibold hover:bg-emerald-50"
+                  >
+                    Get Directions
+                  </a>
+                )}
             </div>
           </div>
 
@@ -160,9 +260,7 @@ const ViewPharmacy: React.FC = () => {
               <p className="text-xs uppercase text-gray-500 font-semibold">
                 Address
               </p>
-              <p className="text-gray-800 mt-1">
-                {pharmacy.address}
-              </p>
+              <p className="text-gray-800 mt-1">{pharmacy.address}</p>
             </div>
 
             <div className="border-b border-emerald-200 py-3">
@@ -187,13 +285,10 @@ const ViewPharmacy: React.FC = () => {
               <p className="text-xs uppercase text-gray-500 font-semibold">
                 Location
               </p>
-              <p className="text-gray-800 mt-1">
-                {location}
-              </p>
+              <p className="text-gray-800 mt-1">{location}</p>
             </div>
 
           </div>
-
         </div>
       </section>
 
@@ -211,8 +306,7 @@ const ViewPharmacy: React.FC = () => {
             </h2>
 
             <p className="text-gray-500 mt-2">
-              Search medicines publicly listed as available or low availability
-              at this pharmacy.
+              Browse medicines publicly listed by this pharmacy and check their availability.
             </p>
           </div>
 
@@ -240,25 +334,95 @@ const ViewPharmacy: React.FC = () => {
           />
         </div>
 
-        <div className="max-w-5xl mx-auto mt-16 border-t border-emerald-200">
-          <div className="text-center py-12 text-gray-500">
-            <p>
-              Public medicine availability is not available yet.
-            </p>
-            <p className="text-xs mt-2">
-              Medicine listings will appear here when the public availability
-              service is integrated.
-            </p>
-          </div>
+        {/* Medicine Results */}
+        <div className="max-w-5xl mx-auto mt-10">
+
+          {medicinesLoading ? (
+            <div className="text-center py-12 text-gray-500">
+              Loading medicines...
+            </div>
+          ) : medicinesError ? (
+            <div className="text-center py-12">
+              <p className="text-red-600">{medicinesError}</p>
+              <button
+                type="button"
+                onClick={() => setSearch(current => `${current} `)}
+                className="mt-4 text-emerald-700 underline text-sm"
+              >
+                Try again
+              </button>
+            </div>
+          ) : medicines.length === 0 ? (
+            <div className="text-center py-12 text-gray-500 border-t border-emerald-200">
+              <p>
+                {search.trim().length >= 2
+                  ? 'No matching medicines found.'
+                  : 'No publicly listed medicines are currently available at this pharmacy.'}
+              </p>
+              <p className="text-xs mt-2">
+                Please check again later or contact the pharmacy.
+              </p>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-5">
+              {medicines.map((medicine) => (
+                <article
+                  key={medicine.id}
+                  className="border border-gray-200 rounded-lg p-6 hover:shadow-sm transition-shadow"
+                >
+                  <div className="flex justify-between items-start gap-3">
+                    <div>
+                      <h3 className="font-semibold text-lg text-[#103f35]">
+                        {medicine.medicineName}
+                      </h3>
+
+                      {medicine.genericName && (
+                        <p className="text-sm text-gray-500 mt-1">
+                          {medicine.genericName}
+                        </p>
+                      )}
+                    </div>
+
+                    <span className={`text-xs font-semibold px-3 py-1 rounded-full whitespace-nowrap ${availabilityStyle(medicine.availabilityStatus)}`}>
+                      {availabilityLabel(medicine.availabilityStatus)}
+                    </span>
+                  </div>
+
+                  {(medicine.brandTradeName || medicine.strength || medicine.dosageForm) && (
+                    <p className="text-sm text-gray-600 mt-4">
+                      {[medicine.brandTradeName, medicine.strength, medicine.dosageForm]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </p>
+                  )}
+
+                  {medicine.publicDescription && (
+                    <p className="text-sm text-gray-600 mt-3">
+                      {medicine.publicDescription}
+                    </p>
+                  )}
+
+                  {medicine.prescriptionRequired && (
+                    <p className="text-xs text-amber-700 mt-3">
+                      Prescription required
+                    </p>
+                  )}
+
+                  <p className="text-xs text-gray-400 mt-4">
+                    Updated: {new Date(medicine.lastUpdatedAt).toLocaleString()}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+
         </div>
 
-        <p className="max-w-5xl mx-auto text-xs text-gray-500 mt-6">
-          Medicine availability should be confirmed directly with the pharmacy
-          before visiting.
+        <p className="max-w-5xl mx-auto text-xs text-gray-500 mt-8">
+          Availability information may change. Please confirm directly with the pharmacy before visiting. Exact stock quantities are not displayed publicly.
         </p>
 
       </section>
-
     </div>
   );
 };
