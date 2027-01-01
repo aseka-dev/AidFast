@@ -1,0 +1,58 @@
+.m2-draft-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 16px;
+  min-width: 0;
+}
+.m2-draft-fields .m2-wide { grid-column: 1 / -1; }
+.m2-draft-fields .afd4-list-footer { padding: 8px 0 0; flex-wrap: wrap; gap: 8px; border: none; }
+.m2-preview, .m2-trace {
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  background: #f0f7f3;
+  color: #385649;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.m2-preview strong { margin-left: 3px; color: #0f6242; }
+.m2-adjustments [role=alert] { color: #a3272d; }
+.m2-adjustments .m2-actions select { width: auto; }
+.m2-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(165px, 1fr);
+  border-top: 1px solid #dfebe4;
+  gap: 16px;
+  padding: 18px;
+  font-size: 12px;
+  color: #435f50;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.m2-entry h3, .m2-entry strong { color: #192d25; font-weight: 650; font-size: 13px; }
+.m2-entry h3 { margin: 7px 0 2px; }
+.m2-entry .afd4-text-button { padding: 5px 0; }
+.m2-entry .m2-change strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.m2-entry .m2-decision { display: flex; align-self: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.m2-entry .m2-decision form { display: flex; gap: 8px; flex-wrap: wrap; }
+.m2-entry .m2-decision label { flex: 1 0 100%; }
+.m2-entry .m2-reject { color: #9c292e; border-color: #e4c2c4; background: white; }
+.m2-entry .m2-reject:hover { background: #fff3f3; }
+.m2-stage { padding: 4px 9px; font-size: 11px; font-weight: 650; color: #455763; border-radius: 5px; background: #edf1f4; }
+.m2-stage.PENDING { color: #84550d; background: #fff1ce; }
+.m2-stage.APPROVED { color: #245a77; background: #e0f1fc; }
+.m2-stage.POSTED { color: #076141; background: #def5e9; }
+.m2-stage.REJECTED { color: #96272c; background: #ffe6e7; }
+.m2-trace { grid-column: 1 / -1; }
+@media (max-width: 1160px) {
+  .m2-entry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m2-entry .m2-decision { justify-content: flex-start; }
+}
+@media (max-width: 700px) {
+  .m2-draft-fields, .m2-entry { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .m2-adjustments .afd4-list-header .m2-actions { justify-content: flex-start; margin-top: 10px; }
+  .m2-adjustments .m2-actions select { flex: auto; }
+  .m2-entry .m2-decision { gap: 12px; }
+}

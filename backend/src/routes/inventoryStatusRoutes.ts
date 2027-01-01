@@ -17,6 +17,7 @@ import { changeBatchOperationalStatus } from '../services/batchStatusService';
 import { refreshPublicAvailabilitySnapshot } from '../services/availabilitySnapshotService';
 import { InventoryWorkflowError } from '../services/adjustmentRules';
 import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
+import { readStockBalances } from '../services/stockBalances';
 
 const router = Router({ mergeParams: true });
 
@@ -145,6 +146,21 @@ router.get(
             success: true,
             data
         });
+    }
+);
+
+router.get(
+    '/balances/:medicineId',
+    requirePermission(PERMISSIONS.INVENTORY_READ),
+    async (req, res) => {
+        try {
+            const pharmacyId = String(req.params.pharmacyId);
+            const medicineId = String(req.params.medicineId);
+            const data = await readStockBalances(pharmacyId, medicineId);
+            res.json({ success: true, data });
+        } catch (error) {
+            fail(res, error);
+        }
     }
 );
 

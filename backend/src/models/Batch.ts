@@ -14,6 +14,7 @@ const batchSchema = new Schema({
   unitOfMeasure: { type: String, required: true, trim: true },
   wholesalePrice: { type: Schema.Types.Decimal128 },
   retailPrice: { type: Schema.Types.Decimal128 },
+  receiptReversedAt: { type: Date },
   batchStatus: { type: String, enum: ['ACTIVE', 'BLOCKED', 'QUARANTINED', 'EXPIRED', 'DEPLETED'], default: 'ACTIVE' },
   safetyStatus: { type: String, enum: ['CLEAR', 'UNDER_REVIEW', 'MATCHED', 'RESOLVED'], default: 'CLEAR' },
 }, {

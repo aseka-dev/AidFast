@@ -3,7 +3,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 export { default as MedicinesPage } from './MedicinesPage';
-export { default as InventoryPage } from './InventoryPage';
+export { default as InventoryPage } from './InventoryWorkspace';
 
 export const PurchasingPage: React.FC = () => (
   <div className="space-y-6 p-6">
