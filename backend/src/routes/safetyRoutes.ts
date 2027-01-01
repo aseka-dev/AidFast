@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 import {
     applySafetyAction,
@@ -8,13 +9,19 @@ import {
     runSafetyMatching,
     verifySafetyNotice
 } from '../controllers/safetyController';
-import { authenticate, requireSelectedPharmacy } from "../middleware/authMiddleware";
-import requirePermission from "../middleware/permissionMiddleware";
+
+import {
+    authenticate,
+    requireSelectedPharmacy
+} from '../middleware/authMiddleware';
+
+import requirePermission from '../middleware/permissionMiddleware';
 import matchPharmacyParam from '../middleware/matchPharmacyParam';
 
 const router = Router();
 const base = '/pharmacies/:pharmacyId';
 
+// List safety notices
 router.get(
     '/safety-notices',
     authenticate,
@@ -23,6 +30,7 @@ router.get(
     listSafetyNotices
 );
 
+// Create safety notice
 router.post(
     '/safety-notices',
     authenticate,
@@ -31,6 +39,7 @@ router.post(
     createSafetyNotice
 );
 
+// Verify safety notice
 router.patch(
     '/safety-notices/:noticeId/verify',
     authenticate,
@@ -39,6 +48,7 @@ router.patch(
     verifySafetyNotice
 );
 
+// Reject safety notice
 router.patch(
     '/safety-notices/:noticeId/reject',
     authenticate,
@@ -47,6 +57,35 @@ router.patch(
     rejectSafetyNotice
 );
 
+// List safety matches for a pharmacy
+router.get(
+    `${base}/safety-matches`,
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    requirePermission('safety:read'),
+    listSafetyMatches
+);
+
+// Run safety matching for a notice
+router.post(
+    `${base}/safety-notices/:noticeId/match`,
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    requirePermission('safety:action'),
+    runSafetyMatching
+);
+
+// Apply safety action to a match
+router.post(
+    `${base}/safety-matches/:matchId/action`,
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    requirePermission('safety:action'),
+    applySafetyAction
+);
 router.get(`${base}/safety-matches`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('safety:read'), listSafetyMatches);
 router.post(`${base}/safety-notices/:noticeId/match`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('safety:action'), runSafetyMatching);
 router.post(`${base}/safety-matches/:matchId/action`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('safety:action'), applySafetyAction);
