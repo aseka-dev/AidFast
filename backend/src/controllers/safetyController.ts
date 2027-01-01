@@ -2,18 +2,27 @@
 import mongoose from 'mongoose';
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
+
 import SafetyNotice from '../models/SafetyNotice';
+import SafetyNoticeMatch from '../models/SafetyNoticeMatch';
+import Batch from '../models/Batch';
+
 import { batchSafetyService } from '../services/batchSafetyContract';
 import { InventoryWorkflowError } from '../services/adjustmentRules';
+
 import { z } from 'zod';
 
+// ============================================
 // GET: List safety notices
+// ============================================
+
 export const listSafetyNotices = async (
     req: Request,
     res: Response
 ) => {
     try {
         const { search, status } = req.query;
+
         const filter: Record<string, unknown> = {};
 
         if (typeof status === 'string' && status !== 'ALL') {
@@ -22,6 +31,7 @@ export const listSafetyNotices = async (
 
         if (typeof search === 'string' && search.trim()) {
             const keyword = search.trim();
+
             const regex = new RegExp(
                 keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
                 'i'
@@ -47,6 +57,7 @@ export const listSafetyNotices = async (
         });
     } catch (error) {
         console.error('List safety notices error:', error);
+
         return res.status(500).json({
             success: false,
             message: 'Unable to retrieve safety notices'
@@ -54,7 +65,10 @@ export const listSafetyNotices = async (
     }
 };
 
+// ============================================
 // POST: Create safety notice
+// ============================================
+
 export const createSafetyNotice = async (
     req: AuthRequest,
     res: Response
@@ -75,10 +89,13 @@ export const createSafetyNotice = async (
             !medicineId ||
             !mongoose.isValidObjectId(medicineId) ||
             !noticeType ||
-            !referenceNumber?.trim() ||
-            !source?.trim() ||
+            typeof referenceNumber !== 'string' ||
+            !referenceNumber.trim() ||
+            typeof source !== 'string' ||
+            !source.trim() ||
             !noticeDate ||
-            !description?.trim()
+            typeof description !== 'string' ||
+            !description.trim()
         ) {
             return res.status(400).json({
                 success: false,
@@ -120,12 +137,17 @@ export const createSafetyNotice = async (
             noticeType,
             referenceNumber: referenceNumber.trim(),
             source: source.trim(),
-            sourceUrl: sourceUrl?.trim() || undefined,
+            sourceUrl:
+                typeof sourceUrl === 'string'
+                    ? sourceUrl.trim() || undefined
+                    : undefined,
             noticeDate: parsedDate,
             description: description.trim(),
+
             affectedBatchNumbers: (affectedBatchNumbers || [])
                 .map((batch: string) => batch.trim())
                 .filter(Boolean),
+
             verificationStatus: 'PENDING'
         });
 
@@ -154,7 +176,10 @@ export const createSafetyNotice = async (
     }
 };
 
-// Update verification status
+// ============================================
+// Update safety notice verification status
+// ============================================
+
 const updateNoticeStatus = async (
     req: AuthRequest,
     res: Response,
@@ -214,6 +239,7 @@ const updateNoticeStatus = async (
         });
     } catch (error) {
         console.error('Update safety notice error:', error);
+
         return res.status(500).json({
             success: false,
             message: 'Unable to update safety notice'
@@ -221,42 +247,187 @@ const updateNoticeStatus = async (
     }
 };
 
-// PATCH: Verify notice
+// ============================================
+// PATCH: Verify safety notice
+// ============================================
+
 export const verifySafetyNotice = async (
     req: AuthRequest,
     res: Response
 ) => updateNoticeStatus(req, res, 'VERIFIED');
 
-// PATCH: Reject notice
+// ============================================
+// PATCH: Reject safety notice
+// ============================================
+
 export const rejectSafetyNotice = async (
     req: AuthRequest,
     res: Response
 ) => updateNoticeStatus(req, res, 'REJECTED');
 
+// ============================================
 // GET: List inventory safety matches
+// ============================================
+
 export const listSafetyMatches = async (
-    _req: Request,
+    req: Request,
     res: Response
 ) => {
-    return res.status(200).json({
-        success: true,
-        data: [],
-        message: 'No safety match records are currently available'
-    });
+    try {
+        const { pharmacyId } = req.params;
+
+        if (!mongoose.isValidObjectId(pharmacyId)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid pharmacy ID'
+            });
+        }
+
+        const matches = await SafetyNoticeMatch.find({
+            pharmacyId
+        })
+            .populate(
+                'safetyNoticeId',
+                'referenceNumber noticeType source noticeDate description verificationStatus'
+            )
+            .populate(
+                'batchId',
+                'batchNumber currentQuantity batchStatus safetyStatus expiryDate'
+            )
+            .sort({ matchedAt: -1 });
+
+        return res.status(200).json({
+            success: true,
+            count: matches.length,
+            data: matches
+        });
+    } catch (error) {
+        console.error('List safety matches error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Unable to load safety matches'
+        });
+    }
 };
 
+// ============================================
 // POST: Run inventory matching
+// ============================================
+
 export const runSafetyMatching = async (
-    _req: Request,
+    req: Request,
     res: Response
 ) => {
-    return res.status(501).json({
-        success: false,
-        message: 'Safety matching persistence is not implemented yet'
-    });
+    try {
+        const { pharmacyId, noticeId } = req.params;
+
+        if (
+            !mongoose.isValidObjectId(pharmacyId) ||
+            !mongoose.isValidObjectId(noticeId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid pharmacy ID or safety notice ID'
+            });
+        }
+
+        // Find a verified notice.
+        const notice = await SafetyNotice.findOne({
+            _id: noticeId,
+            verificationStatus: 'VERIFIED',
+            verifiedBy: { $ne: null },
+            verifiedAt: { $ne: null }
+        });
+
+        if (!notice) {
+            return res.status(404).json({
+                success: false,
+                message: 'Verified safety notice not found'
+            });
+        }
+
+        // Remove empty and duplicate batch numbers.
+        const batchNumbers = [
+            ...new Set(
+                (notice.affectedBatchNumbers || [])
+                    .map(number => number.trim())
+                    .filter(Boolean)
+            )
+        ];
+
+        if (batchNumbers.length === 0) {
+            return res.status(200).json({
+                success: true,
+                message: 'No affected batch numbers were specified in this notice',
+                matchedCount: 0,
+                data: []
+            });
+        }
+
+        // Find batches belonging to this pharmacy and medicine.
+        const batches = await Batch.find({
+            pharmacyId,
+            medicineId: notice.medicineId,
+            batchNumber: { $in: batchNumbers }
+        }).select('_id batchNumber');
+
+        // Save matches without overwriting existing actions.
+        for (const batch of batches) {
+            await SafetyNoticeMatch.updateOne(
+                {
+                    pharmacyId,
+                    safetyNoticeId: notice._id,
+                    batchId: batch._id
+                },
+                {
+                    $setOnInsert: {
+                        matchStatus: 'POTENTIAL',
+                        actionTaken: 'NONE',
+                        matchedAt: new Date()
+                    }
+                },
+                {
+                    upsert: true
+                }
+            );
+        }
+
+        // Retrieve saved matches.
+        const matches = await SafetyNoticeMatch.find({
+            pharmacyId,
+            safetyNoticeId: notice._id
+        })
+            .populate(
+                'batchId',
+                'batchNumber currentQuantity batchStatus safetyStatus expiryDate'
+            )
+            .populate(
+                'safetyNoticeId',
+                'referenceNumber noticeType source noticeDate description'
+            )
+            .sort({ matchedAt: -1 });
+
+        return res.status(200).json({
+            success: true,
+            message: 'Safety matching completed successfully',
+            matchedCount: batches.length,
+            data: matches
+        });
+    } catch (error) {
+        console.error('Run safety matching error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Unable to run safety matching'
+        });
+    }
 };
 
+// ============================================
 // POST: Apply safety action
+// ============================================
+
 export const applySafetyAction = async (
     req: AuthRequest,
     res: Response
@@ -267,6 +438,7 @@ export const applySafetyAction = async (
         batchId: z.string().regex(/^[a-f0-9]{24}$/i),
         safetyNoticeId: z.string().regex(/^[a-f0-9]{24}$/i)
     }).strict();
+
     const parsed = safetyInput.safeParse(req.body);
 
     if (!parsed.success) {
@@ -295,7 +467,7 @@ export const applySafetyAction = async (
     try {
         const result = await batchSafetyService.applySafetyAction({
             ...parsed.data,
-           matchId: String(matchId),
+            matchId: String(matchId),
             pharmacyId: req.user.pharmacyId,
             requestedBy: req.user.userId,
             ipAddress: req.ip,
@@ -321,6 +493,7 @@ export const applySafetyAction = async (
         }
 
         console.error('Apply safety action error:', error);
+
         return res.status(503).json({
             success: false,
             message: 'Unable to apply safety action. Check the batch before retrying.'
