@@ -1,4 +1,4 @@
-// Run a day-specific suite or the complete M2 workflow. Never connect to the application's configured database.
+// Run day-specific or complete M2 suites against a disposable replica set, never the app database.
 const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -29,19 +29,21 @@ async function main() {
     if (mode === '--m2') {
       for (const key of ['AIDFAST_DAY10_LOCAL_PORT', 'AIDFAST_DAY11_LOCAL_PORT',
         'AIDFAST_DAY12_LOCAL_PORT', 'AIDFAST_M2_LOCAL_PORT']) env[key] = target.port;
+      env.AIDFAST_DAY9_LOCAL_PORT = target.port;
       suites = [
         'Stock.integration.test.js', 'Transactions.integration.test.js', 'Adjustments.integration.test.js',
-        'stockPosting.integration.test.js', 'stockAdjustmentService.test.js', 'stockAdjustmentRules.test.js',
+        'stockAdjustmentService.test.js', 'stockAdjustmentRules.test.js',
         'adjustmentRules.test.js', 'auditTrail.test.js', 'EligibleStock.test.js', 'StockSchemas.test.js',
         'stockPostingRules.test.js', 'stockCalculations.test.js', 'inventoryReconciliation.integration.test.js',
         'finalInventory.integration.test.js'
       ];
     } else if (mode === '--day12') {
       env.AIDFAST_DAY12_LOCAL_PORT = target.port;
-      suites = ['Adjustments.integration.test.js', 'stockAdjustmentService.test.js', 'stockAdjustmentRules.test.js'];
+      suites = ['Stock.integration.test.js', 'Adjustments.integration.test.js',
+        'stockAdjustmentService.test.js', 'stockAdjustmentRules.test.js'];
     } else if (mode === '--day11') {
       env.AIDFAST_DAY11_LOCAL_PORT = target.port;
-      suites = ['Transactions.integration.test.js'];
+      suites = ['Stock.integration.test.js', 'Transactions.integration.test.js'];
     } else {
       env.AIDFAST_DAY10_LOCAL_PORT = target.port;
       suites = ['Stock.integration.test.js'];

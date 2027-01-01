@@ -83,5 +83,8 @@ safetyNoticeSchema.pre('validate', function () {
 
 safetyNoticeSchema.index({ medicineId: 1, verificationStatus: 1 });
 safetyNoticeSchema.index({ referenceNumber: 1 });
-
+safetyNoticeSchema.index(
+    { source: 1, referenceNumber: 1 },
+    { unique: true }
+);
 export default mongoose.model<ISafetyNotice>('SafetyNotice', safetyNoticeSchema);

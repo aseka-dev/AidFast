@@ -21,9 +21,11 @@ export async function refreshPublicAvailabilitySnapshot(
   pharmacyId: string, medicineId: string, session?: ClientSession
 ): Promise<{ pharmacyId: string; medicineId: string; availabilityStatus: string;
   isPubliclyVisible: boolean; lastUpdatedAt: Date; sourceVersion: number }> {
+  pharmacyId = scopeId(pharmacyId);
+  medicineId = scopeId(medicineId);
   if (!session) {
     return mongoose.connection.transaction(tx => refreshPublicAvailabilitySnapshot(pharmacyId, medicineId, tx));
   }
   if (!session.inTransaction()) throw new InventoryWorkflowError('Availability refresh requires a transaction', 409);
-  return saveSnapshot(await measureStock(scopeId(pharmacyId), scopeId(medicineId), session), session);
+  return saveSnapshot(await measureStock(pharmacyId, medicineId, session), session);
 }

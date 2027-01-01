@@ -353,6 +353,96 @@ export const getReturnsService = async (pharmacyId: string) => {
   }));
 };
 
+export const getDamagedStockService = async (pharmacyId: string) => {
+  if (!mongoose.isValidObjectId(pharmacyId)) {
+    throw new ReturnWorkflowError("Invalid pharmacy ID");
+  }
+  return DamagedStock.find({
+    pharmacyId,
+    source: "customer_return"
+  })
+    .populate("medicineId", "medicineName")
+    .populate("batchId", "batchNumber")
+    .populate("recordedBy", "fullName")
+    .populate("disposedBy", "fullName")
+    .sort({ recordedDate: -1, _id: -1 })
+    .lean();
+};
+
+export const disposeDamagedStockService = async (data: {
+  damagedStockId: string;
+  pharmacyId: string;
+  disposedBy: string;
+  reason: string;
+}) => {
+  if (
+    !mongoose.isValidObjectId(data.damagedStockId) ||
+    !mongoose.isValidObjectId(data.pharmacyId) ||
+    !mongoose.isValidObjectId(data.disposedBy)
+  ) {
+    throw new ReturnWorkflowError("Invalid damaged stock, pharmacy, or user ID");
+  }
+  if (
+    typeof data.reason !== "string" ||
+    data.reason.trim().length < 3 ||
+    data.reason.trim().length > 500
+  ) {
+    throw new ReturnWorkflowError(
+      "Disposal reason must be 3 to 500 characters"
+    );
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    const transactionResult: {
+      record?: InstanceType<typeof DamagedStock>;
+    } = {};
+    await session.withTransaction(async () => {
+      const disposed = await DamagedStock.findOneAndUpdate(
+        {
+          _id: data.damagedStockId,
+          pharmacyId: data.pharmacyId,
+          source: "customer_return",
+          status: "recorded"
+        },
+        {
+          $set: {
+            status: "disposed",
+            disposalDate: new Date(),
+            disposedBy: data.disposedBy,
+            disposalReason: data.reason.trim()
+          }
+        },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!disposed) {
+        const existing = await DamagedStock.findOne({
+          _id: data.damagedStockId,
+          pharmacyId: data.pharmacyId,
+          source: "customer_return"
+        }).session(session);
+        if (!existing) {
+          throw new ReturnWorkflowError("Damaged stock record not found", 404);
+        }
+        throw new ReturnWorkflowError(
+          "Damaged stock has already been disposed",
+          409
+        );
+      }
+      transactionResult.record = disposed;
+    });
+
+    const disposed = transactionResult.record;
+    if (!disposed) {
+      throw new Error("Disposal transaction completed without a record");
+    }
+    return disposed;
+  } finally {
+    await session.endSession();
+  }
+};
+
 export const getReturnByIdService = async (
   returnId: string,
   pharmacyId: string
