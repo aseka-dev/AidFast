@@ -1,6 +1,12 @@
+
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
+import {
+  MapContainer,
+  TileLayer,
+  CircleMarker,
+  Popup,
+} from "react-leaflet";
 import { apiUrl } from "../../shared/api";
 import "leaflet/dist/leaflet.css";
 
@@ -78,6 +84,18 @@ const Pharmacies: React.FC = () => {
       .includes(search.toLowerCase().trim()),
   );
 
+  const pharmaciesWithCoordinates = filtered.filter(
+    (pharmacy) =>
+      typeof pharmacy.latitude === "number" &&
+      typeof pharmacy.longitude === "number" &&
+      Number.isFinite(pharmacy.latitude) &&
+      Number.isFinite(pharmacy.longitude) &&
+      pharmacy.latitude >= -90 &&
+      pharmacy.latitude <= 90 &&
+      pharmacy.longitude >= -180 &&
+      pharmacy.longitude <= 180,
+  );
+
   return (
     <div className="bg-white text-[#103f35]">
       <section className="bg-[#f1f8f3] py-16">
@@ -120,31 +138,20 @@ const Pharmacies: React.FC = () => {
           </p>
         </div>
 
-        <div className="mt-10 h-[350px] md:h-[450px] rounded-xl border border-gray-300 overflow-hidden shadow-sm">
-          <MapContainer
-            center={[7.09, 79.99]}
-            zoom={10}
-            scrollWheelZoom={true}
-            className="w-full h-full"
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+        {!loading && !error && (
+          <div className="mt-10 h-[350px] md:h-[450px] rounded-xl border border-gray-300 overflow-hidden shadow-sm">
+            <MapContainer
+              center={[7.09, 79.99]}
+              zoom={10}
+              scrollWheelZoom={true}
+              className="w-full h-full"
+            >
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
 
-            {filtered
-              .filter(
-                (pharmacy) =>
-                  typeof pharmacy.latitude === "number" &&
-                  typeof pharmacy.longitude === "number" &&
-                  Number.isFinite(pharmacy.latitude) &&
-                  Number.isFinite(pharmacy.longitude) &&
-                  pharmacy.latitude >= -90 &&
-                  pharmacy.latitude <= 90 &&
-                  pharmacy.longitude >= -180 &&
-                  pharmacy.longitude <= 180,
-              )
-              .map((pharmacy) => (
+              {pharmaciesWithCoordinates.map((pharmacy) => (
                 <CircleMarker
                   key={pharmacy.id}
                   center={[pharmacy.latitude!, pharmacy.longitude!]}
@@ -161,12 +168,24 @@ const Pharmacies: React.FC = () => {
                     <br />
                     {pharmacy.address}
                     <br />
-                    <Link to={`/pharmacies/${pharmacy.id}`}>View Pharmacy</Link>
+                    <Link to={`/pharmacies/${pharmacy.id}`}>
+                      View Pharmacy
+                    </Link>
                   </Popup>
                 </CircleMarker>
               ))}
-          </MapContainer>
-        </div>
+            </MapContainer>
+          </div>
+        )}
+
+        {!loading &&
+          !error &&
+          pharmaciesWithCoordinates.length === 0 &&
+          filtered.length > 0 && (
+            <p className="text-center text-gray-500 mt-4">
+              Map locations are not available for these pharmacies yet.
+            </p>
+          )}
 
         {loading && (
           <p className="text-center text-gray-500 py-10">
@@ -195,7 +214,9 @@ const Pharmacies: React.FC = () => {
                   {pharmacy.pharmacyName}
                 </h3>
 
-                <p className="text-gray-500 text-xs mt-2">{pharmacy.address}</p>
+                <p className="text-gray-500 text-xs mt-2">
+                  {pharmacy.address}
+                </p>
 
                 <p className="text-sm text-gray-700 mt-2">
                   {[pharmacy.city, pharmacy.district]
@@ -203,19 +224,20 @@ const Pharmacies: React.FC = () => {
                     .join(", ")}
                 </p>
 
-                {pharmacy.openingHours && pharmacy.openingHours.length > 0 && (
-                  <>
-                    <p className="uppercase text-xs text-gray-400 font-semibold mt-5">
-                      Opening Hours
-                    </p>
-
-                    {pharmacy.openingHours.map((hour, index) => (
-                      <p key={index} className="text-sm text-gray-700">
-                        {typeof hour === "string" ? hour : ""}
+                {pharmacy.openingHours &&
+                  pharmacy.openingHours.length > 0 && (
+                    <>
+                      <p className="uppercase text-xs text-gray-400 font-semibold mt-5">
+                        Opening Hours
                       </p>
-                    ))}
-                  </>
-                )}
+
+                      {pharmacy.openingHours.map((hour, index) => (
+                        <p key={index} className="text-sm text-gray-700">
+                          {typeof hour === "string" ? hour : ""}
+                        </p>
+                      ))}
+                    </>
+                  )}
 
                 <div className="mt-auto pt-6">
                   <Link

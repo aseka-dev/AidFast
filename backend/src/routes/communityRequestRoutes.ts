@@ -1,7 +1,10 @@
-
 import { Router } from 'express';
 
-import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
+import {
+    authenticate,
+    requireSelectedPharmacy
+} from '../middleware/authMiddleware';
+
 import matchPharmacyParam from '../middleware/matchPharmacyParam';
 import requirePermission from '../middleware/permissionMiddleware';
 
@@ -23,6 +26,7 @@ router.get(
     requirePermission('requests:read'),
     listCommunityRequests
 );
+
 // POST a response to a community medicine request
 router.post(
     `${base}/community-requests/:requestId/responses`,

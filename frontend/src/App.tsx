@@ -1,3 +1,4 @@
+
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
@@ -18,7 +19,6 @@ import {
   HowItWorks,
 } from "./community";
 
-// Pharmacy Management Portal Domain (B2B Staff & Admin - M1-M5)
 // Pharmacy Management Portal Domain (B2B Staff & Admin - M1-M5)
 import {
   LoginPage,

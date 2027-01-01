@@ -1,10 +1,10 @@
 # AidFast — Sprint 4 Day 17: Release Candidate & Hardening Report
-**IS5109 Community Project | Group 08 | 6 Members | Sprint 4 Release Candidate Gate**  
-**Role / Platform Owner:** Member 1 (Platform, Authentication, RBAC, Observability & Release Engineering)  
-**Date:** December 31, 2026  
-**Candidate Version:** `v1.0.0-rc1`  
-**Status:** HARDENED & VERIFIED (`237` passed, `0` failed, `2` skipped across 21 backend suites + both frontend builds green)  
-**Output Deliverable:** Release Candidate Package (`Output: release candidate`)  
+**IS5109 Community Project | Group 08 | 6 Members | Sprint 4 Release Candidate Gate**
+**Role / Platform Owner:** Member 1 (Platform, Authentication, RBAC, Observability & Release Engineering)
+**Date:** December 31, 2026
+**Candidate Version:** `v1.0.0-rc1`
+**Status:** HARDENED & VERIFIED (`237` passed, `0` failed, `2` skipped across 21 backend suites + both frontend builds green)
+**Output Deliverable:** Release Candidate Package (`Output: release candidate`)
 
 ---
 
@@ -123,5 +123,5 @@ git tag -a v1.0.0-rc1 -m "AidFast Sprint 4 Day 17 Release Candidate 1"
 git push origin v1.0.0-rc1
 ```
 
-**Signed Off By:** Member 1 (Platform, Authentication, RBAC, Observability & Release Engineering)  
+**Signed Off By:** Member 1 (Platform, Authentication, RBAC, Observability & Release Engineering)
 **Date:** December 31, 2026

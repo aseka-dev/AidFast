@@ -1,4 +1,3 @@
-
 export type AvailabilityStatus =
     | 'AVAILABLE'
     | 'LOW_AVAILABILITY'
@@ -63,12 +62,10 @@ export interface SubmitMedicineRequestDTO {
     selectedPharmacyId?: string;
 
     contactPreference: ContactPreference;
-phone?: string;
-consentAccepted?: boolean;
+    phone?: string;
+    consentAccepted?: boolean;
 }
 
-// Request submission acknowledgement
-// Internal reference only; no customer tracking.
 // Request submission acknowledgement
 export interface MedicineRequestReceiptDTO {
     requestReference: string;
@@ -77,7 +74,7 @@ export interface MedicineRequestReceiptDTO {
     submittedAt: string;
     message: string;
 }
-// Public medicine request tracking response
+
 // Public pharmacy response shown during medicine request tracking
 export interface PublicPharmacyResponseDTO {
     pharmacyName: string;
@@ -103,6 +100,7 @@ export interface PublicMedicineRequestTrackingDTO {
     updatedAt: string;
     pharmacyResponses: PublicPharmacyResponseDTO[];
 }
+
 // Pharmacy staff request information
 // Only available to authorized recipient pharmacies.
 export interface PharmacyRequestDTO {
@@ -114,7 +112,7 @@ export interface PharmacyRequestDTO {
     additionalDetails?: string;
     preferredTownArea?: string;
     contactPreference: ContactPreference;
-phone?: string;
+    phone?: string;
     requestStatus: RequestStatus;
     submittedAt: string;
 }

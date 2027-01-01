@@ -25,44 +25,36 @@ import safetyRoutes from './routes/safetyRoutes';
 
 import medicineRoutes from './routes/medicineRoutes';
 import batchRoutes from './routes/batchRoutes';
-import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 
 import salesRoutes from './routes/salesRoutes';
 import returnsRoutes from './routes/returnsRoutes';
 
-
+import stockAdjustmentRoutes from './routes/stockAdjustmentRoutes';
 import inventoryStatusRoutes from './routes/inventoryStatusRoutes';
 
 import {
-  authenticate,
-  requireSelectedPharmacy
+    authenticate,
+    requireSelectedPharmacy
 } from './middleware/authMiddleware';
 
 import matchPharmacyParam from './middleware/matchPharmacyParam';
 import errorHandler from './middleware/errorHandler';
-import securityHeaders from './middleware/securityHeaders';
-import accessLogger from './middleware/accessLogger';
 import communityRequestRoutes from './routes/communityRequestRoutes';
 
-// Load environment variables from backend/.env
 dotenv.config({
     path: path.resolve(__dirname, '../.env')
 });
 
 const app = express();
 
-app.disable('x-powered-by');
+const allowedOrigins = (
+    process.env.CORS_ORIGINS ||
+    'http://localhost:5173,http://localhost:5174,http://localhost:8080'
+)
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
-// Trust first reverse proxy (Render/Vercel) so rate-limiters and audit IPs use the real client IP.
-app.set('trust proxy', 1);
-
-// Security hardening headers & structured access logs
-app.use(securityHeaders);
-app.use(accessLogger);
-
-// Middleware
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:8080')
-    .split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({
     origin: allowedOrigins,
     credentials: true
@@ -70,13 +62,11 @@ app.use(cors({
 
 app.use(express.json({ limit: '1mb' }));
 
-// Test API route
-app.get('/', (req, res) => {
+app.get('/', (_req, res) => {
     res.send('Backend server is running!');
 });
 
-// Health Check API
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
     res.status(200).json({
         success: true,
         message: 'AidFast Backend API is running',
@@ -84,60 +74,61 @@ app.get('/api/health', (req, res) => {
     });
 });
 
- app.use('/api/auth', authRoutes);
-  app.use('/api/pharmacies', pharmacyRoutes);
-  app.use('/api/settings', settingsRoutes);
-  app.use('/api/users', userRoutes);
-  
-  // Alerts and Safety API (Member 5)
-  app.use('/api/v1', alertRoutes);
-  app.use('/api/v1', safetyRoutes);
-  app.use('/api/v1', dashboardRoutes);
- 
- // Versioned aliases for platform routes
-  app.use('/api/v1/auth', authRoutes);
+// Legacy platform API routes
+app.use('/api/auth', authRoutes);
+app.use('/api/pharmacies', pharmacyRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/users', userRoutes);
+
+// Member 5 — Alerts and Safety
+app.use('/api/v1', alertRoutes);
+app.use('/api/v1', safetyRoutes);
+app.use('/api/v1', dashboardRoutes);
+
+// Versioned platform API routes
+app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/pharmacies', pharmacyRoutes);
 app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/pharmacies/:pharmacyId/settings', settingsRoutes);
 app.use('/api/v1/users', userRoutes);
 
-
 // Member 2 — Stock Adjustment Management
 app.use(
-  '/api/v1/pharmacies/:pharmacyId/stock-adjustments',
-  authenticate,
-  requireSelectedPharmacy,
-  matchPharmacyParam,
-  stockAdjustmentRoutes
+    '/api/v1/pharmacies/:pharmacyId/stock-adjustments',
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    stockAdjustmentRoutes
 );
 
-// Member 2 — Inventory Status and Availability
+// Member 2 — Inventory Status
 app.use(
-  '/api/v1/pharmacies/:pharmacyId/inventory',
-  authenticate,
-  requireSelectedPharmacy,
-  matchPharmacyParam,
-  inventoryStatusRoutes
+    '/api/v1/pharmacies/:pharmacyId/inventory',
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    inventoryStatusRoutes
 );
 
- // Public Medicine Request API (Member 6)
+// Member 6 — Public Medicine Requests
 app.use(
     '/api/v1/public/medicine-requests',
     medicineRequestRoutes
 );
 
-// Public Medicine Search API (Member 6)
+// Member 6 — Public Medicine Search
 app.use(
     '/api/v1/public/medicines',
     publicMedicineRoutes
 );
 
-// Public Pharmacy Directory API (Member 6)
+// Member 6 — Public Pharmacy Directory
 app.use(
     '/api/v1/public/pharmacies',
     publicPharmacyRoutes
 );
 
+// Community Medicine Requests
 app.use('/api/v1', communityRequestRoutes);
 
 // Supplier API
@@ -146,7 +137,10 @@ app.use(
     supplierRoutes
 );
 
-app.use('/api/v1/pharmacies/:pharmacyId/purchase-orders', purchaseOrderRoutes);
+app.use(
+    '/api/v1/pharmacies/:pharmacyId/purchase-orders',
+    purchaseOrderRoutes
+);
 
 // GRN API
 app.use(
@@ -154,38 +148,36 @@ app.use(
     grnRoutes
 );
 
-
+// Sales and Returns
 app.use(
-  "/api/v1/pharmacies/:pharmacyId/sales",
-  salesRoutes
+    '/api/v1/pharmacies/:pharmacyId/sales',
+    salesRoutes
 );
 
 app.use(
-  "/api/v1/pharmacies/:pharmacyId/returns",
-  returnsRoutes
+    '/api/v1/pharmacies/:pharmacyId/returns',
+    returnsRoutes
 );
-
 
 // Medicine Catalog API
 app.use(
-  '/api/v1/pharmacies/:pharmacyId/medicines',
-  authenticate,
-  requireSelectedPharmacy,
-  matchPharmacyParam,
-  medicineRoutes
+    '/api/v1/pharmacies/:pharmacyId/medicines',
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    medicineRoutes
 );
 
 // Batch Management API
 app.use(
-  '/api/v1/pharmacies/:pharmacyId/batches',
-  authenticate,
-  requireSelectedPharmacy,
-  matchPharmacyParam,
-  batchRoutes
+    '/api/v1/pharmacies/:pharmacyId/batches',
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    batchRoutes
 );
 
-
-
+// 404 handler
 app.use((_req, res) => {
     res.status(404).json({
         success: false,
@@ -196,20 +188,16 @@ app.use((_req, res) => {
 // Centralized error handler
 app.use(errorHandler);
 
-// Server port
 const PORT = Number(process.env.PORT) || 8080;
 
-// Start server
 const startServer = async () => {
     try {
         assertRuntimeEnv();
         await connectDB();
 
-        app.listen(PORT, "0.0.0.0" , () => {
+        app.listen(PORT, '0.0.0.0', () => {
             console.log(`AidFast server running on port ${PORT}`);
-            console.log(
-                `Health check: http://localhost:${PORT}/api/health`
-            );
+            console.log(`Health check: http://localhost:${PORT}/api/health`);
         });
     } catch (error) {
         console.error('Failed to start AidFast server:', error);

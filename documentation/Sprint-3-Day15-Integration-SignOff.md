@@ -1,9 +1,9 @@
 # AidFast — Sprint 3 Day 15: End-to-End Integration Sign-Off & PR Freeze Report
-**IS5109 Community Project | Group 08 | 6 Members | Sprint 3 Exit Gate**  
-**Role / Integration Coordinator:** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)  
-**Date:** December 31, 2026  
-**Status:** CI GREEN — READY FOR SPRINT 3 SIGN-OFF & SPRINT 4 HANDOFF  
-**Output Deliverable:** Integration Sign-Off (`Output: integration sign-off`)  
+**IS5109 Community Project | Group 08 | 6 Members | Sprint 3 Exit Gate**
+**Role / Integration Coordinator:** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)
+**Date:** December 31, 2026
+**Status:** CI GREEN — READY FOR SPRINT 3 SIGN-OFF & SPRINT 4 HANDOFF
+**Output Deliverable:** Integration Sign-Off (`Output: integration sign-off`)
 
 ---
 
@@ -78,8 +78,8 @@ Effective immediately on **December 31, 2026** until Sprint 4 opens:
 - **Required Merge Gate:** Every allowed PR must pass all 3 jobs in [`.github/workflows/ci.yml`](file:///c:/Users/aseka/Downloads/AidFast/.github/workflows/ci.yml) (`Backend Build & Type Check`, `Frontend Lint & Build (community)`, `Frontend Lint & Build (pharmacy)`).
 
 ### Team Announcement Template (Copy-Paste)
-> **AidFast Sprint 3 PR Freeze (Effective Now)**  
-> We have passed the Sprint 3 integrated CI gate (**208 / 208** backend tests passing, frontend lint & both `community`/`pharmacy` builds green) and fixed the `stockAdjustmentRoutes` merge regression (`DEF-01`).  
+> **AidFast Sprint 3 PR Freeze (Effective Now)**
+> We have passed the Sprint 3 integrated CI gate (**208 / 208** backend tests passing, frontend lint & both `community`/`pharmacy` builds green) and fixed the `stockAdjustmentRoutes` merge regression (`DEF-01`).
 > Until Sprint 4 starts, **`main` is in PR freeze for scope changes**: please do **not** open or merge feature/schema PRs. Only blocker bug fixes (with green CI) and sign-off docs may be merged. Deferred items (`DEF-02` M5 stubs, `DEF-03` M3 stubs, `DEF-04` M6 permission key, `DEF-05` Render/Vercel deploy) are tracked in `documentation/Sprint-3-Day15-Integration-SignOff.md` for Sprint 4.
 
 ---
@@ -95,5 +95,5 @@ Effective immediately on **December 31, 2026** until Sprint 4 opens:
 | **Member 5 (M5)** | Alerts, Notifications & Safety Notices (`DEF-02` deferred to Sprint 4) | Pending Review | — |
 | **Member 6 (M6)** | Public Search, Medicine Requests & Tracking (`DEF-04` deferred to Sprint 4) | Pending Review | — |
 
-**Signed Off By (Integration Lead):** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)  
+**Signed Off By (Integration Lead):** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)
 **Date:** December 31, 2026

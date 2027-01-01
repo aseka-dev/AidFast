@@ -1,9 +1,9 @@
 # AidFast — Sprint 4 Day 16: Full Security Regression Test Report
-**IS5109 Community Project | Group 08 | 6 Members | Sprint 4 Security Gate**  
-**Role / Security Lead:** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)  
-**Date:** December 31, 2026  
-**Status:** 100% PASSING (`228 / 228` active backend tests, `0` failed, `2` skipped)  
-**Output Deliverable:** Security Test Report (`Output: security test report`)  
+**IS5109 Community Project | Group 08 | 6 Members | Sprint 4 Security Gate**
+**Role / Security Lead:** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)
+**Date:** December 31, 2026
+**Status:** 100% PASSING (`228 / 228` active backend tests, `0` failed, `2` skipped)
+**Output Deliverable:** Security Test Report (`Output: security test report`)
 
 ---
 
@@ -76,5 +76,5 @@ npm --prefix backend test
   - [`backend/src/routes/communityRequestRoutes.ts`](file:///c:/Users/aseka/Downloads/AidFast/backend/src/routes/communityRequestRoutes.ts) (`S4-SEC-02`)
   - [`backend/src/server.ts`](file:///c:/Users/aseka/Downloads/AidFast/backend/src/server.ts) (`OBS-S4-01`: `app.set('trust proxy', 1)`)
 
-**Signed Off By:** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)  
+**Signed Off By:** Member 1 (Platform, Authentication, RBAC & Multi-Tenant Infrastructure)
 **Date:** December 31, 2026
