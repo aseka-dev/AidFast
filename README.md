@@ -288,7 +288,8 @@ Remove-Item Env:SEED_DEMO_PASSWORD, Env:AIDFAST_ALLOW_STAGING_SEED, Env:STAGING_
 
 - **Sprint 1 & 2:** [`Sprint-1-Integration-Contract.md`](documentation/Sprint-1-Integration-Contract.md) · [`Sprint-2-Review-Log.md`](documentation/Sprint-2-Review-Log.md)
 - **Sprint 3:** [`Sprint-3-Day11-Audit-Coverage.md`](documentation/Sprint-3-Day11-Audit-Coverage.md) · [`Sprint-3-Day12-Settings-Workflow.md`](documentation/Sprint-3-Day12-Settings-Workflow.md) · [`Sprint-3-Day13-Isolation-Evidence.md`](documentation/Sprint-3-Day13-Isolation-Evidence.md) · [`Sprint-3-Day14-Staging-Config.md`](documentation/Sprint-3-Day14-Staging-Config.md) · [`Sprint-3-Day15-Integration-SignOff.md`](documentation/Sprint-3-Day15-Integration-SignOff.md)
-- **Sprint 4:** [`Sprint-4-Day16-Security-Test-Report.md`](documentation/Sprint-4-Day16-Security-Test-Report.md) · [`Sprint-4-Day17-Release-Candidate.md`](documentation/Sprint-4-Day17-Release-Candidate.md)
+- **Sprint 4:** [`Sprint-4-Day16-Security-Test-Report.md`](documentation/Sprint-4-Day16-Security-Test-Report.md) · [`Sprint-4-Day17-Release-Candidate.md`](documentation/Sprint-4-Day17-Release-Candidate.md) · [`Sprint-4-Member4-Verification.md`](documentation/Sprint-4-Member4-Verification.md)
+- **Member 4 operations:** [`M4-Sales-Returns-Operations.md`](documentation/M4-Sales-Returns-Operations.md)
 - **Module Contracts:** [`m3ApiContracts.md`](documentation/m3ApiContracts.md) · [`M5-Contracts-and-Workflows.md`](documentation/M5-Contracts-and-Workflows.md) · [`M5-Block-Quarantine-Contract.md`](documentation/M5-Block-Quarantine-Contract.md) · [`M5-Field-Mapping.md`](documentation/M5-Field-Mapping.md) · [`M5-Report-Card-Queries.md`](documentation/M5-Report-Card-Queries.md)
 
 ---

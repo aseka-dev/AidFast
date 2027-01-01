@@ -8,6 +8,8 @@ import requirePermission from "../middleware/permissionMiddleware";
 import { PERMISSIONS } from "../config/permissions";
 import {
   createReturn,
+  disposeDamagedStock,
+  getDamagedStock,
   getReturns,
   getReturnById,
   confirmReturn
@@ -29,6 +31,18 @@ router.get(
   "/",
   requirePermission(PERMISSIONS.RETURNS_READ),
   getReturns
+);
+
+router.get(
+  "/damaged-stock",
+  requirePermission(PERMISSIONS.RETURNS_READ),
+  getDamagedStock
+);
+
+router.post(
+  "/damaged-stock/:id/dispose",
+  requirePermission(PERMISSIONS.RETURNS_APPROVE),
+  disposeDamagedStock
 );
 
 // Get one return
