@@ -1,5 +1,6 @@
 
 import { colomboToday } from "./eligibleStock";
+import { StockPostingError } from "./stockPostingRules";
 
 export interface AvailableBatch {
   batchId: string;
@@ -68,7 +69,7 @@ export const allocateFIFO = (
   }
 
   if (remaining > 0) {
-    throw new Error("Insufficient available stock");
+    throw new StockPostingError("Insufficient available stock", 409);
   }
 
   return allocations;

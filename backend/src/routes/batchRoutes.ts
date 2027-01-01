@@ -2,36 +2,26 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import Batch from '../models/Batch';
+import { inventoryQuery, listInventory, getInventoryBatch } from '../services/inventoryRead';
 import requirePermission from '../middleware/permissionMiddleware';
 import { PERMISSIONS } from '../config/permissions';
 import auditLogger from '../utils/auditLogger';
 import type { AuthRequest } from '../middleware/authMiddleware';
 
 const router = Router({ mergeParams: true });
-const pid = (req: { params: Record<string, unknown> }) => String(req.params.pharmacyId);
-const queryString = (v: unknown) => typeof v === 'string' ? v.trim().slice(0, 120) : '';
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// server.ts checks the route parameter against this verified membership.
+const pid = (req: AuthRequest) => req.user!.pharmacyId!;
 const priceSchema = z.object({ retailPrice: z.string().regex(/^\d+(?:\.\d{1,2})?$/) }).strict();
 
 router.get('/', requirePermission(PERMISSIONS.INVENTORY_READ), async (req, res) => {
   try {
-    const medicineId = queryString(req.query.medicineId);
-    if (medicineId && !mongoose.isValidObjectId(medicineId)) {
-      res.status(400).json({ success: false, message: 'Invalid medicine ID' }); return;
+    const parsed = inventoryQuery.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: 'Invalid inventory filters', errors: parsed.error.flatten() });
+      return;
     }
-    const page = Math.max(1, Number.parseInt(queryString(req.query.page), 10) || 1);
-    const limit = Math.min(50, Math.max(1, Number.parseInt(queryString(req.query.limit), 10) || 10));
-    const batchNumber = queryString(req.query.batchNumber);
-    const filter: mongoose.QueryFilter<any> = { pharmacyId: pid(req) };
-    if (medicineId) filter.medicineId = medicineId;
-    if (batchNumber) filter.batchNumber = new RegExp(escapeRegex(batchNumber), 'i');
-    const [data, total] = await Promise.all([
-      Batch.find(filter).populate('medicineId', 'medicineName brandTradeName packSize')
-        .populate('supplierId', 'supplierName').sort({ expiryDate: 1, _id: 1 })
-        .skip((page - 1) * limit).limit(limit).lean(),
-      Batch.countDocuments(filter)
-    ]);
-    res.json({ success: true, data, pagination: { page, limit, total } });
+    const result = await listInventory(pid(req), parsed.data);
+    res.json({ success: true, ...result });
   } catch (error) { console.error('Batch list error', error); res.status(500).json({ success: false, message: 'Batch lookup failed' }); }
 });
 
@@ -41,10 +31,7 @@ router.get('/:batchId', requirePermission(PERMISSIONS.INVENTORY_READ), async (re
     if (!mongoose.isValidObjectId(batchId)) {
       res.status(400).json({ success: false, message: 'Invalid batch ID' }); return;
     }
-    const batch = await Batch.findOne({ _id: batchId, pharmacyId: pid(req) })
-      .populate('medicineId', 'medicineName brandTradeName category packSize')
-      .populate('supplierId', 'supplierName')
-      .populate('grnItemId', 'grnId batchNumber acceptedQuantity').lean();
+    const batch = await getInventoryBatch(pid(req), batchId);
     if (!batch) { res.status(404).json({ success: false, message: 'Batch not found' }); return; }
     res.json({ success: true, data: batch });
   } catch (error) { console.error('Batch detail error', error); res.status(500).json({ success: false, message: 'Batch lookup failed' }); }

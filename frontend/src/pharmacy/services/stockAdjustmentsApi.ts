@@ -16,10 +16,12 @@ export interface StockAdjustmentRecord {
   quantityDelta: number;
   reason: string;
   approvalStatus: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED';
-  batchId: string | BatchSummary;
-  createdBy: string | { _id: string };
-  approvedBy?: string | { _id: string };
+  batchId: string | BatchSummary | null;
+  createdBy: string | { _id: string } | null;
+  approvedBy?: string | { _id: string } | null;
   rejectionReason?: string;
+  reviewComment?: string;
+  postedMovementId?: string;
   createdAt: string;
 }
 

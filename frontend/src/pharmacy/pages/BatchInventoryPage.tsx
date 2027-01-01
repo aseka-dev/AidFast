@@ -1,38 +1,45 @@
 import { useState } from 'react';
-import { listPath, useLive, type Batch, type Page } from './medicines/inventoryApi';
-import { Pager, RequestState } from './medicines/ScreenControls';
-import { quantity, stockLabel, unitName, words } from './medicines/stockFormat';
+import { useAuth } from '../../shared/context/useAuth';
+import { PRODUCT_CATEGORIES } from './medicines/catalogLogic';
+import { type Filters } from './medicines/inventoryApi';
+import { QueryBar, Filter } from './medicines/ScreenControls';
+import { BatchRegister } from './medicines/BatchRegister';
 import { BatchDetails } from './medicines/BatchDetails';
 
-export default function BatchInventoryPage() {
-  const [page, setPage] = useState(1);
-  const [q, setQuery] = useState('');
-  const [selected, setSelected] = useState('');
-  const { value, ...state } = useLive<Page<Batch>>(listPath('batches', { q }, page, 20), q ? 220 : 0);
+const selections = [
+  ['category', 'Category', Object.fromEntries(PRODUCT_CATEGORIES.map(c => [c, c]))],
+  ['stock', 'Stock status', { IN_STOCK: 'In stock', LOW_STOCK: 'Low stock', OUT_OF_STOCK: 'Out of stock' }],
+  ['batchStatus', 'Batch status', { ACTIVE: 'Active', BLOCKED: 'Blocked', QUARANTINED: 'Quarantined',
+    EXPIRED: 'Expired', DEPLETED: 'Depleted' }],
+  ['safetyStatus', 'Safety status', { CLEAR: 'Clear', UNDER_REVIEW: 'Under review', MATCHED: 'Matched', RESOLVED: 'Resolved' }],
+  ['expiry', 'Expiry window', { EXPIRED: 'Expired', CRITICAL: 'Within 6 months', WARNING: 'Over 6 to 9 months',
+    ALERT: 'Over 9 to 12 months', LATER: 'Over 12 months' }]
+] as const;
 
-  if (selected) return <BatchDetails id={selected} back={() => setSelected('')} backLabel="Back to batch inventory" />;
+function Inventory() {
+  const [filters, setFilters] = useState<Filters>({});
+  const [page, setPage] = useState(1);
+  const [batchId, setBatchId] = useState('');
+  function update(next: Filters) { setFilters(next); setPage(1); }
+  if (batchId) return <BatchDetails id={batchId} back={() => setBatchId('')} backLabel="Inventory" />;
   return <section className="afd4-page m2-live">
-    <header className="afd4-heading"><div><h1>Batch inventory</h1><p>Current physical stock and batch status.</p></div></header>
-    <section className="afd4-card afd4-list-card">
-      <header className="afd4-list-header">
-        <div><h2>Available batches</h2></div>
-        <label className="afd4-field">Search
-          <input value={q} maxLength={120} onChange={event => { setQuery(event.target.value); setPage(1); }} />
-        </label>
-      </header>
-      <RequestState {...state}>
-        {value && <>
-          {value.data.length === 0 && <p className="afd4-empty">No batches match this view.</p>}
-          {value.data.map(batch => <article className="m2-entry" key={batch._id}>
-            <div><h3>{batch.medicineId?.medicineName ?? 'Unknown medicine'}</h3>
-              <p>{batch.batchNumber} · {words(batch.batchStatus)} · {words(batch.safetyStatus)}</p></div>
-            <strong>{quantity(batch.availableQuantity)} {unitName(batch.unitOfMeasure, batch.availableQuantity)}</strong>
-            <span className={'m2-tag ' + batch.stockStatus}>{stockLabel[batch.stockStatus]}</span>
-            <button type="button" className="afd4-button afd4-outline" onClick={() => setSelected(batch._id)}>View batch</button>
-          </article>)}
-          {value.pagination.total > value.pagination.limit && <Pager pagination={value.pagination} change={setPage} />}
-        </>}
-      </RequestState>
-    </section>
+    <header className="afd4-heading"><div>
+      <h1>Batch &amp; Inventory Management</h1>
+      <p>Track available stock from confirmed goods receipts at this pharmacy.</p>
+    </div></header>
+    <QueryBar label="Search inventory" placeholder="Medicine, brand or batch number"
+      filters={filters} update={update}>
+      <Filter label="Distributor" value={filters.distributor} change={distributor => update({ ...filters, distributor })} />
+      {selections.map(([field, label, options]) =>
+        <Filter key={field} label={label} options={options} value={filters[field]}
+          change={value => update({ ...filters, [field]: value })} />)}
+    </QueryBar>
+    <BatchRegister filters={filters} page={page} setPage={setPage} onView={setBatchId} />
   </section>;
+}
+
+export default function BatchInventoryPage() {
+  const { currentPharmacy, token } = useAuth();
+  if (!currentPharmacy || !token) return <p className="p-6">Select a pharmacy to view inventory.</p>;
+  return <Inventory key={currentPharmacy.pharmacyId} />;
 }
