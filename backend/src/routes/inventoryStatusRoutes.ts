@@ -44,39 +44,105 @@ router.patch('/batches/:batchId/status', requirePermission(PERMISSIONS.INVENTORY
   } catch (error) { fail(res, error); }
 });
 
-router.post('/availability/:medicineId/refresh', requirePermission(PERMISSIONS.INVENTORY_ADJUST), async (req, res) => {
-  try {
-    const pharmacyId = String(req.params.pharmacyId), medicineId = String(req.params.medicineId);
-    if (!mongoose.isValidObjectId(medicineId)) throw new InventoryWorkflowError('Invalid medicine ID');
-    if (!await PharmacyMedicine.exists({ pharmacyId, medicineId, status: 'ACTIVE' })) {
-      throw new InventoryWorkflowError('Medicine not found in pharmacy', 404);
+// Refresh public medicine availability
+router.post(
+    '/availability/:medicineId/refresh',
+    requirePermission(PERMISSIONS.INVENTORY_ADJUST),
+    async (req, res) => {
+        try {
+            const pharmacyId = String(req.params.pharmacyId);
+            const medicineId = String(req.params.medicineId);
+            if (!mongoose.isValidObjectId(medicineId)) {
+                throw new InventoryWorkflowError('Invalid medicine ID');
+            }
+            if (!await PharmacyMedicine.exists({ pharmacyId, medicineId, status: 'ACTIVE' })) {
+                throw new InventoryWorkflowError('Medicine not found in pharmacy', 404);
+            }
+            const data = await refreshPublicAvailabilitySnapshot(
+                pharmacyId,
+                medicineId
+            );
+
+            res.json({
+                success: true,
+                data
+            });
+        } catch (error) {
+            fail(res, error);
+        }
     }
-    const data = await refreshPublicAvailabilitySnapshot(pharmacyId, medicineId);
-    res.json({ success: true, data });
-  } catch (error) { fail(res, error); }
-});
+);
 
-router.get('/availability/:medicineId', requirePermission(PERMISSIONS.INVENTORY_READ), async (req, res) => {
-  const pharmacyId = String(req.params.pharmacyId), medicineId = String(req.params.medicineId);
-  if (!mongoose.isValidObjectId(medicineId)) {
-    res.status(400).json({ success: false, message: 'Invalid medicine ID' }); return;
-  }
-  const data = await PublicAvailabilitySnapshot.findOne({ pharmacyId, medicineId })
-    .select('availabilityStatus isPubliclyVisible lastUpdatedAt sourceVersion').lean();
-  if (!data) { res.status(404).json({ success: false, message: 'No snapshot yet; refresh it first' }); return; }
-  const disabled = await PharmacySetting.exists({ pharmacyId, publicAvailabilityEnabled: false });
-  res.json({ success: true, data: { ...data, isPubliclyVisible: data.isPubliclyVisible && !disabled } });
-});
+// Get public availability snapshot
+router.get(
+    '/availability/:medicineId',
+    requirePermission(PERMISSIONS.INVENTORY_READ),
+    async (req, res) => {
+        const pharmacyId = String(req.params.pharmacyId);
+        const medicineId = String(req.params.medicineId);
 
-router.get('/balances/:medicineId', requirePermission(PERMISSIONS.INVENTORY_READ), async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  try {
-    const data = await readStockBalances(String((req as AuthRequest).user!.pharmacyId), String(req.params.medicineId));
-    res.json({ success: true, data });
-  } catch (error) {
-    if (error instanceof InventoryWorkflowError) { fail(res, error); return; }
-    res.status(503).json({ success: false, code: 'STOCK_UNAVAILABLE', message: 'Unable to retrieve stock. Retry the request.' });
-  }
-});
+        if (!mongoose.isValidObjectId(medicineId)) {
+            res.status(400).json({
+                success: false,
+                message: 'Invalid medicine ID'
+            });
+            return;
+        }
+
+        const data = await PublicAvailabilitySnapshot.findOne({
+            pharmacyId,
+            medicineId
+        })
+            .select(
+                'availabilityStatus isPubliclyVisible lastUpdatedAt sourceVersion'
+            )
+            .lean();
+
+        if (!data) {
+            res.status(404).json({
+                success: false,
+                message: 'No snapshot yet; refresh it first'
+            });
+            return;
+        }
+
+        const disabled = await PharmacySetting.exists({
+            pharmacyId,
+            publicAvailabilityEnabled: false
+        });
+        res.json({
+            success: true,
+            data: {
+                ...data,
+                isPubliclyVisible: data.isPubliclyVisible && !disabled
+            }
+        });
+    }
+);
+
+router.get(
+    '/balances/:medicineId',
+    requirePermission(PERMISSIONS.INVENTORY_READ),
+    async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        try {
+            const data = await readStockBalances(
+                String((req as AuthRequest).user!.pharmacyId),
+                String(req.params.medicineId)
+            );
+            res.json({ success: true, data });
+        } catch (error) {
+            if (error instanceof InventoryWorkflowError) {
+                fail(res, error);
+                return;
+            }
+            res.status(503).json({
+                success: false,
+                code: 'STOCK_UNAVAILABLE',
+                message: 'Unable to retrieve stock. Retry the request.'
+            });
+        }
+    }
+);
 
 export default router;

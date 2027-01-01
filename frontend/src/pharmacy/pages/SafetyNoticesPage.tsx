@@ -43,9 +43,11 @@ export default function SafetyNoticesPage({
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
 
-    const loadNotices = useCallback(async () => {
-        setLoading(true);
-        setError('');
+    const loadNotices = useCallback(async (initial = false) => {
+        if (!initial) {
+            setLoading(true);
+            setError('');
+        }
 
         try {
             const response = await authenticatedFetch(
@@ -71,7 +73,8 @@ export default function SafetyNoticesPage({
     }, []);
 
     useEffect(() => {
-        void loadNotices();
+        const timer = window.setTimeout(() => { void loadNotices(true); }, 0);
+        return () => window.clearTimeout(timer);
     }, [loadNotices]);
 
     const filtered = useMemo(() => {

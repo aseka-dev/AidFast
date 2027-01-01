@@ -84,6 +84,10 @@ const stockAdjustmentSchema = new Schema({
 });
 
 stockAdjustmentSchema.pre('validate', function () {
+    if (this.createdBy && [this.approvedBy, this.rejectedBy].some(id => id?.equals(this.createdBy))) {
+        this.invalidate('createdBy', 'A different authorized user must review the adjustment');
+    }
+
     if (
         this.approvalStatus === 'APPROVED' &&
         (!this.approvedBy || !this.approvedAt)
@@ -123,6 +127,9 @@ stockAdjustmentSchema.index(
 stockAdjustmentSchema.index(
     { pharmacyId: 1, batchId: 1, createdAt: -1 }
 );
+
+stockAdjustmentSchema.index({ pharmacyId: 1, createdAt: -1, _id: -1 });
+stockAdjustmentSchema.index({ pharmacyId: 1, approvalStatus: 1, createdAt: -1, _id: -1 });
 
 // Approved does not mean posted. Only CentralStockPostingService may change Batch.currentQuantity.
 export default mongoose.model('StockAdjustment', stockAdjustmentSchema);

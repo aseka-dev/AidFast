@@ -37,8 +37,9 @@ test('Central stock posting: actual MongoDB transactions and tenancy', { skip: !
     await Grn.create({
       _id: grnId, pharmacyId: p1, supplierId, grnNumber: `D7-${testRun}`,
       receivedDate: new Date('2026-11-09T00:00:00.000Z'),
-      status: 'PENDING_VERIFICATION', inventoryPosted: false,
-      createdBy, verifiedBy, verifiedAt: new Date()
+      status: 'DRAFT', inventoryPosted: false,
+      createdBy, verifiedBy, verifiedAt: new Date(),
+      confirmedBy: verifiedBy, confirmedAt: new Date()
     });
     await GrnItem.create({
       _id: grnItemId, pharmacyId: p1, grnId, medicineId, batchId,

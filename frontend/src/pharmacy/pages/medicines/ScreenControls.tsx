@@ -57,11 +57,11 @@ export function Pager({ pagination: { page, limit, total }, change }: {
 }
 
 export function RequestState({ loading, error, refresh, children }: {
-  loading: boolean; error?: string; refresh: () => void; children: ReactNode;
+  loading?: boolean; error?: string; refresh?: () => void; children: ReactNode;
 }) {
   if (loading) return <p className="afd4-empty" role="status">Loading records…</p>;
   if (error) return <div role="alert" className="m2-problem">{error}
-    <button type="button" className="afd4-text-button" onClick={refresh}>Retry</button></div>;
+    {refresh && <button type="button" className="afd4-text-button" onClick={refresh}>Retry</button>}</div>;
   return children;
 }
 

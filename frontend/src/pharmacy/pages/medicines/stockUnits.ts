@@ -1,5 +1,3 @@
-// The ledger and reorder threshold are integer dispensing units. A label like
-// "100 mL" is descriptive and does not say how many bottles a pack contains.
 export function wholeUnits(raw: string): number | null {
   const value = raw.trim();
   if (!/^\d+$/.test(value)) return null;

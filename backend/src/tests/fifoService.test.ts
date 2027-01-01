@@ -142,7 +142,7 @@ test("FIFO breaks equal receipt dates by batch ID and excludes unsafe or expired
     {
       ...batches[0],
       batchId: "EXPIRES-TODAY",
-      receivedDate: new Date("2025-01-06"),
+      receivedDate: new Date("2026-01-02"),
       expiryDate: new Date("2026-11-05")
     }
   ];

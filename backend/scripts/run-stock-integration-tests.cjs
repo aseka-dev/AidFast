@@ -1,4 +1,4 @@
-// Run via npm run test:day10 or npm run test:day11. Never connect to the application's configured database.
+// Run the stock integration suites against a disposable local replica set only.
 const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
@@ -18,10 +18,26 @@ async function main() {
     }
     // Also run the central posting regression on its own database on the same temporary server.
     env.M2_D7_TEST_URI = rs.getUri('aidfast_d7_test');
-    const suites = ['Stock.integration.test.js', 'stockPosting.integration.test.js'];
-    if (process.argv.includes('--day11')) {
+    const all = process.argv.includes('--m2');
+    const day11 = process.argv.includes('--day11');
+    const day12 = all || process.argv.includes('--day12');
+    const suites = ['stockPosting.integration.test.js'];
+    if (all) {
+      env.AIDFAST_DAY9_LOCAL_PORT = target.port;
+      env.AIDFAST_M2_LOCAL_PORT = target.port;
+      env.AIDFAST_DAY12_LOCAL_PORT = target.port;
+      suites.push('Stock.integration.test.js', 'Adjustments.integration.test.js',
+        'stockAdjustmentService.test.js', 'EligibleStock.test.js', 'StockSchemas.test.js',
+        'stockPostingRules.test.js', 'stockCalculations.test.js',
+        'inventoryReconciliation.integration.test.js');
+    } else if (day11) {
       env.AIDFAST_DAY11_LOCAL_PORT = target.port;
-      suites.push('Transactions.integration.test.js');
+      suites.push('Stock.integration.test.js', 'Transactions.integration.test.js');
+    } else if (day12) {
+      env.AIDFAST_DAY12_LOCAL_PORT = target.port;
+      suites.push('Adjustments.integration.test.js', 'stockAdjustmentService.test.js');
+    } else {
+      suites.push('Stock.integration.test.js');
     }
     const files = suites.map(file => path.join(__dirname, '../dist/tests', file));
     process.exitCode = await new Promise((resolve, reject) => {
