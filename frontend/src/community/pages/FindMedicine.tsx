@@ -1,120 +1,113 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { apiUrl } from '../../shared/api';
 
 type Medicine = {
   id: string;
   medicineName: string;
   genericName: string;
   brandTradeName: string;
-  category: string;
   strength: string;
   dosageForm: string;
   prescriptionRequired: boolean;
-  pharmacyCount: number;
-  areas: string[];
-  availability: 'AVAILABLE' | 'LOW_AVAILABILITY' | 'OUT_OF_STOCK';
 };
-
-const medicines: Medicine[] = [
-  {
-    id: 'paracetamol-500',
-    medicineName: 'Paracetamol 500mg',
-    genericName: 'Paracetamol',
-    brandTradeName: 'Panadol',
-    category: 'Pain Relief',
-    strength: '500mg',
-    dosageForm: 'Tablet',
-    prescriptionRequired: false,
-    pharmacyCount: 3,
-    areas: ['Kandana', 'Ja-Ela'],
-    availability: 'AVAILABLE',
-  },
-  {
-    id: 'amoxicillin-500',
-    medicineName: 'Amoxicillin 500mg',
-    genericName: 'Amoxicillin',
-    brandTradeName: 'Moxypen',
-    category: 'Antibiotic',
-    strength: '500mg',
-    dosageForm: 'Capsule',
-    prescriptionRequired: true,
-    pharmacyCount: 2,
-    areas: ['Kandana', 'Ja-Ela'],
-    availability: 'LOW_AVAILABILITY',
-  },
-  {
-    id: 'salbutamol-100',
-    medicineName: 'Salbutamol Inhaler 100mcg',
-    genericName: 'Salbutamol',
-    brandTradeName: 'Ventolin',
-    category: 'Respiratory',
-    strength: '100mcg',
-    dosageForm: 'Inhaler',
-    prescriptionRequired: true,
-    pharmacyCount: 1,
-    areas: ['Kandana'],
-    availability: 'AVAILABLE',
-  },
-];
 
 const FindMedicine: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const query = searchParams.get('q') ?? '';
   const [searchInput, setSearchInput] = useState(query);
-  const [area, setArea] = useState('');
-  const [availability, setAvailability] = useState('');
-  const [category, setCategory] = useState('');
-  const [prescription, setPrescription] = useState('');
+  const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const filteredMedicines = medicines.filter((medicine) => {
-    const text = query.toLowerCase().trim();
+  useEffect(() => {
+    setSearchInput(query);
 
-    const matchesSearch =
-      !text ||
-      medicine.medicineName.toLowerCase().includes(text) ||
-      medicine.genericName.toLowerCase().includes(text) ||
-      medicine.brandTradeName.toLowerCase().includes(text);
+    if (!query.trim()) {
+      setMedicines([]);
+      setError('');
+      setLoading(false);
+      return;
+    }
 
-    const matchesArea =
-      !area || medicine.areas.includes(area);
+    if (query.trim().length < 2) {
+      setMedicines([]);
+      setError('Enter at least two characters to search.');
+      setLoading(false);
+      return;
+    }
 
-    const matchesAvailability =
-      !availability || medicine.availability === availability;
+    const controller = new AbortController();
 
-    const matchesCategory =
-      !category || medicine.category === category;
+    const loadMedicines = async () => {
+      setLoading(true);
+      setError('');
 
-    const matchesPrescription =
-      !prescription ||
-      String(medicine.prescriptionRequired) === prescription;
+      try {
+        const response = await fetch(
+          apiUrl(`/api/v1/public/medicines?q=${encodeURIComponent(query.trim())}`),
+          { signal: controller.signal },
+        );
 
-    return (
-      matchesSearch &&
-      matchesArea &&
-      matchesAvailability &&
-      matchesCategory &&
-      matchesPrescription
-    );
-  });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || 'Unable to retrieve medicines.',
+          );
+        }
+
+        setMedicines(result.data || []);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+
+        setMedicines([]);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to retrieve medicines.',
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadMedicines();
+
+    return () => controller.abort();
+  }, [query]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearchParams(searchInput.trim() ? { q: searchInput.trim() } : {});
+
+    const trimmed = searchInput.trim();
+
+    if (trimmed.length < 2) {
+      setSearchParams({});
+      setMedicines([]);
+      setError(
+        trimmed.length === 0
+          ? ''
+          : 'Enter at least two characters to search.',
+      );
+      return;
+    }
+
+    setSearchParams({ q: trimmed });
   };
 
-  const clearFilters = () => {
-    setArea('');
-    setAvailability('');
-    setCategory('');
-    setPrescription('');
+  const clearSearch = () => {
     setSearchInput('');
     setSearchParams({});
+    setMedicines([]);
+    setError('');
   };
-
-  const selectClass =
-    'w-full border border-gray-200 rounded-md px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500';
 
   return (
     <div className="bg-white text-[#103f35]">
@@ -145,7 +138,9 @@ const FindMedicine: React.FC = () => {
           className="flex flex-col sm:flex-row gap-3 p-3 bg-white border border-gray-200 rounded-lg shadow-lg"
         >
           <div className="flex-1 flex items-center gap-3 px-3">
-            <span className="text-emerald-700" aria-hidden="true">⌕</span>
+            <span className="text-emerald-700" aria-hidden="true">
+              &#128269;
+            </span>
 
             <input
               type="search"
@@ -165,102 +160,49 @@ const FindMedicine: React.FC = () => {
           </button>
         </form>
 
-        {/* Filters */}
-        <div className="max-w-4xl mx-auto mt-8">
-          <div className="flex justify-end mb-2">
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-emerald-700 underline text-sm font-semibold"
-            >
-              Clear Filters
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
-            <div>
-              <label htmlFor="area" className="block text-sm font-semibold mb-1">
-                Location / Area
-              </label>
-              <select
-                id="area"
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                className={selectClass}
-              >
-                <option value="">All locations</option>
-                <option value="Kandana">Kandana</option>
-                <option value="Ja-Ela">Ja-Ela</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="availability" className="block text-sm font-semibold mb-1">
-                Availability
-              </label>
-              <select
-                id="availability"
-                value={availability}
-                onChange={(e) => setAvailability(e.target.value)}
-                className={selectClass}
-              >
-                <option value="">All</option>
-                <option value="AVAILABLE">Available</option>
-                <option value="LOW_AVAILABILITY">Low Availability</option>
-                <option value="OUT_OF_STOCK">Out of Stock</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="category" className="block text-sm font-semibold mb-1">
-                Medicine Category
-              </label>
-              <select
-                id="category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className={selectClass}
-              >
-                <option value="">All categories</option>
-                <option value="Pain Relief">Pain Relief</option>
-                <option value="Antibiotic">Antibiotic</option>
-                <option value="Respiratory">Respiratory</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="prescription" className="block text-sm font-semibold mb-1">
-                Prescription
-              </label>
-              <select
-                id="prescription"
-                value={prescription}
-                onChange={(e) => setPrescription(e.target.value)}
-                className={selectClass}
-              >
-                <option value="">All</option>
-                <option value="true">Required</option>
-                <option value="false">Not Required</option>
-              </select>
-            </div>
-
-          </div>
+        <div className="flex justify-end mt-4">
+          <button
+            type="button"
+            onClick={clearSearch}
+            className="text-emerald-700 underline text-sm font-semibold"
+          >
+            Clear Search
+          </button>
         </div>
 
         {/* Medicine Results */}
-        <div className="mt-16">
+        <div className="mt-12">
           <h2 className="text-2xl font-light">
-            Available Medicines
+            Search Results
           </h2>
 
           <p className="text-gray-500 text-sm mt-1">
-            {filteredMedicines.length} medicines found
+            {loading
+              ? 'Searching medicines...'
+              : `${medicines.length} medicines found`}
           </p>
 
           <div className="mt-5 border-t border-emerald-200">
 
-            {filteredMedicines.length === 0 ? (
+            {loading ? (
+              <div className="py-12 text-center text-gray-500">
+                Loading medicines...
+              </div>
+            ) : error ? (
+              <div
+                className="py-12 text-center text-red-600"
+                role="alert"
+              >
+                {error}
+              </div>
+            ) : !query.trim() ? (
+              <div className="py-12 text-center">
+                <p className="text-gray-600">
+                  Enter a medicine name, generic name, or brand name
+                  to begin searching.
+                </p>
+              </div>
+            ) : medicines.length === 0 ? (
               <div className="py-12 text-center">
                 <p className="text-gray-600">
                   No medicines found matching your search.
@@ -274,7 +216,7 @@ const FindMedicine: React.FC = () => {
                 </Link>
               </div>
             ) : (
-              filteredMedicines.map((medicine) => (
+              medicines.map((medicine) => (
                 <div
                   key={medicine.id}
                   className="border-b border-emerald-200 py-6"
@@ -283,7 +225,7 @@ const FindMedicine: React.FC = () => {
 
                     <div className="md:col-span-2">
                       <p className="uppercase text-xs tracking-wider font-bold text-emerald-700">
-                        {medicine.category}
+                        {medicine.strength || 'Medicine'}
                       </p>
 
                       <h3 className="text-lg mt-1">
@@ -292,10 +234,13 @@ const FindMedicine: React.FC = () => {
 
                       <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs text-gray-500">
                         <p>
-                          <strong>Generic Name:</strong> {medicine.genericName}
+                          <strong>Generic Name:</strong>{' '}
+                          {medicine.genericName || 'Not specified'}
                         </p>
+
                         <p>
-                          <strong>Brand / Trade Name:</strong> {medicine.brandTradeName}
+                          <strong>Brand / Trade Name:</strong>{' '}
+                          {medicine.brandTradeName || 'Not specified'}
                         </p>
                       </div>
                     </div>
@@ -305,8 +250,9 @@ const FindMedicine: React.FC = () => {
                         <p className="uppercase text-xs font-semibold text-gray-400">
                           Dosage Form
                         </p>
+
                         <p className="text-sm mt-1 text-gray-700">
-                          {medicine.dosageForm}
+                          {medicine.dosageForm || 'Not specified'}
                         </p>
                       </div>
 
@@ -314,19 +260,17 @@ const FindMedicine: React.FC = () => {
                         <p className="uppercase text-xs font-semibold text-gray-400">
                           Prescription
                         </p>
+
                         <p className="text-sm mt-1 text-gray-700">
-                          {medicine.prescriptionRequired ? 'Required' : 'Not Required'}
+                          {medicine.prescriptionRequired
+                            ? 'Required'
+                            : 'Not Required'}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mt-5">
-                    <p className="text-gray-500 text-xs">
-                      {medicine.pharmacyCount} participating{' '}
-                      {medicine.pharmacyCount === 1 ? 'pharmacy' : 'pharmacies'}
-                    </p>
-
+                  <div className="flex justify-end mt-5">
                     <Link
                       to={`/medicines/${medicine.id}/availability`}
                       className="text-center border border-emerald-600 text-emerald-800 rounded px-6 py-2 text-sm font-semibold hover:bg-emerald-50"
@@ -345,6 +289,7 @@ const FindMedicine: React.FC = () => {
           <p className="font-semibold text-sm">
             Please confirm before visiting.
           </p>
+
           <p className="text-gray-500 text-xs mt-2">
             Availability is based on information maintained by participating
             pharmacies and may change. Exact stock quantities are not shown.
@@ -357,3 +302,5 @@ const FindMedicine: React.FC = () => {
 };
 
 export default FindMedicine;
+
+
