@@ -86,5 +86,8 @@ router.post(
     requirePermission('safety:action'),
     applySafetyAction
 );
+router.get(`${base}/safety-matches`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('safety:read'), listSafetyMatches);
+router.post(`${base}/safety-notices/:noticeId/match`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('safety:action'), runSafetyMatching);
+router.post(`${base}/safety-matches/:matchId/action`, authenticate, requireSelectedPharmacy, matchPharmacyParam, requirePermission('safety:action'), applySafetyAction);
 
 export default router;

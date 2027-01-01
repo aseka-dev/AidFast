@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import DamagedStock from '../models/DamagedStock';
 import StockMovement from '../models/StockMovement';
 import StockAdjustment from '../models/StockAdjustment';
 import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
@@ -31,6 +32,40 @@ test('StockAdjustment requires nonzero quantity and approver for APPROVED', asyn
     rejectedAt: new Date(),
     rejectionReason: 'Count evidence was incomplete'
   }).validate();
+});
+
+test('Damaged customer returns require disposal evidence when marked disposed', async () => {
+  const recordedDate = new Date('2026-12-01T10:00:00.000Z');
+  const record = {
+    pharmacyId: id(),
+    medicineId: id(),
+    batchId: id(),
+    quantity: 2,
+    reason: 'damaged',
+    source: 'customer_return',
+    returnItemId: id(),
+    recordedBy: id(),
+    recordedDate
+  };
+  await new DamagedStock(record).validate();
+  await assert.rejects(() => new DamagedStock({
+    ...record,
+    status: 'disposed'
+  }).validate());
+  await new DamagedStock({
+    ...record,
+    status: 'disposed',
+    disposalDate: new Date('2026-12-02T10:00:00.000Z'),
+    disposedBy: id(),
+    disposalReason: 'Discarded in controlled waste process'
+  }).validate();
+  await assert.rejects(() => new DamagedStock({
+    ...record,
+    status: 'disposed',
+    disposalDate: new Date('2026-11-30T10:00:00.000Z'),
+    disposedBy: id(),
+    disposalReason: 'Discarded in controlled waste process'
+  }).validate());
 });
 
 test('PublicAvailabilitySnapshot stores no exact stock quantity', async () => {

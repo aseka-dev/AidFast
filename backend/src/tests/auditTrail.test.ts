@@ -12,12 +12,6 @@ import returnsRoutes from '../routes/returnsRoutes';
 import stockAdjustmentRoutes from '../routes/stockAdjustmentRoutes';
 import safetyRoutes from '../routes/safetyRoutes';
 
-
-// Middleware
-import { authenticate, requireSelectedPharmacy } from '../middleware/authMiddleware';
-import matchPharmacyParam from '../middleware/matchPharmacyParam';
-import requirePermission from '../middleware/permissionMiddleware';
-
 // Models
 import User from '../models/User';
 import Pharmacy from '../models/Pharmacy';
@@ -39,7 +33,6 @@ import StockAdjustment from '../models/StockAdjustment';
 import { stockPostingService } from '../services/stockPostingService';
 import * as salesService from '../services/salesService';
 import * as returnsService from '../services/returnsService';
-import * as stockAdjustmentService from '../services/stockAdjustmentService';
 import errorHandler from '../middleware/errorHandler';
 
 const newId = () => new mongoose.Types.ObjectId().toString();
@@ -357,11 +350,11 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
     const app = express();
     app.use(express.json());
 
-        app.use('/api/v1/pharmacies/:pharmacyId/grns', grnRoutes);
-        app.use('/api/v1/pharmacies/:pharmacyId/sales', salesRoutes);
-        app.use('/api/v1/pharmacies/:pharmacyId/returns', returnsRoutes);
-        app.use('/api/v1/pharmacies/:pharmacyId/stock-adjustments', stockAdjustmentRoutes);
-        app.use('/api/v1', safetyRoutes);
+    app.use('/api/v1/pharmacies/:pharmacyId/grns', grnRoutes);
+    app.use('/api/v1/pharmacies/:pharmacyId/sales', salesRoutes);
+    app.use('/api/v1/pharmacies/:pharmacyId/returns', returnsRoutes);
+    app.use('/api/v1/pharmacies/:pharmacyId/stock-adjustments', stockAdjustmentRoutes);
+    app.use('/api/v1', safetyRoutes);
 
     app.use(errorHandler);
 
@@ -627,10 +620,12 @@ test('AidFast Operational Audit Trail & Access Permissions Suite (Sprint 3 Day 1
             currentQuantity: 20,
             batchStatus: 'ACTIVE'
         }));
-        t.mock.method(StockAdjustment, 'create', async (doc: any) => new StockAdjustment({
-            _id: adjustmentId,
-            ...doc
-        }));
+        t.mock.method(StockAdjustment, 'create', async (docs: any[], options: any) => {
+            assert.ok(options.session);
+            assert.equal(docs.length, 1);
+            assert.equal(docs[0].approvalStatus, 'DRAFT');
+            return [new StockAdjustment({ _id: adjustmentId, ...docs[0] })];
+        });
 
         const body = {
             batchId,

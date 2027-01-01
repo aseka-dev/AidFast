@@ -44,17 +44,34 @@ router.patch('/batches/:batchId/status', requirePermission(PERMISSIONS.INVENTORY
   } catch (error) { fail(res, error); }
 });
 
-router.post('/availability/:medicineId/refresh', requirePermission(PERMISSIONS.INVENTORY_ADJUST), async (req, res) => {
-  try {
-    const pharmacyId = String(req.params.pharmacyId), medicineId = String(req.params.medicineId);
-    if (!mongoose.isValidObjectId(medicineId)) throw new InventoryWorkflowError('Invalid medicine ID');
-    if (!await PharmacyMedicine.exists({ pharmacyId, medicineId, status: 'ACTIVE' })) {
-      throw new InventoryWorkflowError('Medicine not found in pharmacy', 404);
+// Refresh public medicine availability
+router.post(
+    '/availability/:medicineId/refresh',
+    requirePermission(PERMISSIONS.INVENTORY_ADJUST),
+    async (req, res) => {
+        try {
+            const pharmacyId = String(req.params.pharmacyId);
+            const medicineId = String(req.params.medicineId);
+            if (!mongoose.isValidObjectId(medicineId)) {
+                throw new InventoryWorkflowError('Invalid medicine ID');
+            }
+            if (!await PharmacyMedicine.exists({ pharmacyId, medicineId, status: 'ACTIVE' })) {
+                throw new InventoryWorkflowError('Medicine not found in pharmacy', 404);
+            }
+            const data = await refreshPublicAvailabilitySnapshot(
+                pharmacyId,
+                medicineId
+            );
+
+            res.json({
+                success: true,
+                data
+            });
+        } catch (error) {
+            fail(res, error);
+        }
     }
-    const data = await refreshPublicAvailabilitySnapshot(pharmacyId, medicineId);
-    res.json({ success: true, data });
-  } catch (error) { fail(res, error); }
-});
+);
 
 router.get('/availability/:medicineId', requirePermission(PERMISSIONS.INVENTORY_READ), async (req, res) => {
   const pharmacyId = String(req.params.pharmacyId), medicineId = String(req.params.medicineId);

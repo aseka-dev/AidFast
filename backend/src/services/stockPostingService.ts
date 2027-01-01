@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 import Batch from '../models/Batch';
+import DamagedStock from '../models/DamagedStock';
+import AuditLog from '../models/AuditLog';
+import { inspectLedger } from '../utils/reconcileLedger';
+import { scopeId } from './stockBalances';
 import StockMovement from '../models/StockMovement';
 import StockAdjustment from '../models/StockAdjustment';
 import GrnItem from '../models/GrnItem';
@@ -16,6 +20,48 @@ const str = (value: unknown): string => String(value);
 
 /** Internal service only.*/
 export class CentralStockPostingService implements IStockPostingService {
+  // Maintenance only. A verified cache rebuild never represents a physical count change.
+  // The operator must name the pharmacy, batch and exact previously reviewed balances.
+  async restoreCachedBalance(pharmacy: string, batch: string, stored: number, ledger: number) {
+    const pharmacyId = scopeId(pharmacy), batchId = scopeId(batch);
+    return mongoose.connection.transaction(async session => {
+      const report = await inspectLedger(pharmacyId, session);
+      const row = report.batches.find(b => b.batchId === batchId);
+      if (!row || row.stored !== stored || row.ledger !== ledger || stored === ledger ||
+          ![stored, ledger].every(n => Number.isSafeInteger(n) && n >= 0) ||
+          report.issues.some(issue => issue.code !== 'BALANCE_MISMATCH')) {
+        throw new StockPostingError('Review the ledger and sources again before correcting a cache', 409);
+      }
+      const current = await Batch.findOne({ _id: batchId, pharmacyId, currentQuantity: stored }).session(session);
+      if (!current) throw new StockPostingError('Batch changed during reconciliation', 409);
+      // Preserve every safety hold. A cache rebuild never authorizes release or restocking.
+      const batchStatus = ledger === 0 && current.batchStatus === 'ACTIVE' ? 'DEPLETED' : current.batchStatus;
+      const result = await Batch.updateOne({ _id: batchId, pharmacyId, currentQuantity: stored },
+        { $set: { currentQuantity: ledger, batchStatus } }, { session, runValidators: true });
+      if (result.modifiedCount !== 1) throw new StockPostingError('Batch changed during reconciliation', 409);
+      await refreshPublicAvailabilitySnapshot(pharmacyId, row.medicineId, session);
+      await AuditLog.create([{ pharmacyId, entity: 'Batch', entityId: batchId, action: 'STOCK_CACHE_REBUILT',
+        description: 'Inventory reconciliation restored the cached balance from ' + stored + ' to ' + ledger
+          + ' using ' + row.count + ' verified movements.' }], { session });
+      return { pharmacyId, batchId, stored, ledger };
+    }, { readConcern: { level: 'snapshot' } });
+  }
+
+  // M4 supplies a saved inventory damage record. No caller-supplied quantity or second deduction.
+  async postInventoryDamage(pharmacy: string, damage: string, session?: mongoose.ClientSession): Promise<StockPostingResult> {
+    const pharmacyId = scopeId(pharmacy), damageId = scopeId(damage);
+    if (!session) return mongoose.connection.transaction<StockPostingResult>(
+      tx => this.postInventoryDamage(pharmacyId, damageId, tx));
+    const source = await DamagedStock.findOne({ _id: damageId, pharmacyId, source: 'inventory' }).session(session);
+    if (!source) throw new StockPostingError('Inventory damage record not found', 404);
+    return this.post({
+      pharmacyId, medicineId: str(source.medicineId), batchId: str(source.batchId),
+      quantityDelta: -source.quantity, movementType: source.reason === 'expired' ? 'EXPIRY' : 'DAMAGE',
+      performedById: str(source.recordedBy), reason: source.description?.trim() || source.reason,
+      referenceType: 'DAMAGED_STOCK', referenceId: damageId, idempotencyKey: 'damage:' + damageId
+    }, session);
+  }
+
   async postStockIn(command: Omit<StockPostingCommand, 'quantityDelta'> & { quantity: number }): Promise<StockPostingResult> {
     const { quantity, ...other } = command;
     if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new StockPostingError('Stock-in quantity must be positive');
@@ -132,7 +178,24 @@ export class CentralStockPostingService implements IStockPostingService {
               postedMovementId: { $exists: false },
               quantityDelta: command.quantityDelta
             }).session(session);
-            if (!adjustment) throw new StockPostingError('Approved, unposted matching stock adjustment required', 409);
+            if (!adjustment || !adjustment.submittedAt || !adjustment.approvedAt || !adjustment.approvedBy ||
+                !adjustment.createdBy || str(adjustment.approvedBy) === str(adjustment.createdBy) ||
+                adjustment.rejectedAt || adjustment.rejectedBy ||
+                command.idempotencyKey !== 'stockadj:' + adjustment._id || command.reason !== adjustment.reason) {
+              throw new StockPostingError('An independently approved matching stock adjustment is required', 409);
+            }
+          }
+
+          if (command.movementType === 'DAMAGE' || command.movementType === 'EXPIRY') {
+            const damage = await DamagedStock.findOne({
+              _id: command.referenceId, pharmacyId: command.pharmacyId, batchId: command.batchId,
+              medicineId: command.medicineId, source: 'inventory', quantity: -command.quantityDelta,
+              recordedBy: command.performedById
+            }).session(session);
+            if (!damage || (damage.reason === 'expired') !== (command.movementType === 'EXPIRY') ||
+                command.referenceType !== 'DAMAGED_STOCK' || command.idempotencyKey !== 'damage:' + damage._id) {
+              throw new StockPostingError('A matching inventory damage record is required', 409);
+            }
           }
 
           if (command.movementType === 'CUSTOMER_RETURN' && batch.batchStatus !== 'QUARANTINED') {
@@ -172,7 +235,8 @@ export class CentralStockPostingService implements IStockPostingService {
 
           if (command.movementType === 'ADJUSTMENT') {
             const adjustmentUpdate = await StockAdjustment.updateOne(
-              { _id: command.referenceId, pharmacyId: command.pharmacyId, postedMovementId: { $exists: false } },
+              { _id: command.referenceId, pharmacyId: command.pharmacyId, batchId: batch._id,
+                approvalStatus: 'APPROVED', quantityDelta: command.quantityDelta, postedMovementId: { $exists: false } },
               { $set: { postedMovementId: movement._id, postedAt: new Date() } }, { session }
             );
             if (adjustmentUpdate.modifiedCount !== 1) throw new StockPostingError('Adjustment was already posted', 409);

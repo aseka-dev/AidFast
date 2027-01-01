@@ -7,7 +7,6 @@ const batchSchema = new Schema({
   grnItemId: { type: Schema.Types.ObjectId, ref: 'GRNItem', required: true },
   batchNumber: { type: String, required: true, trim: true },
   purchaseDate: { type: Date },
-  receiptReversedAt: { type: Date },
   receivedDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   currentQuantity: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
@@ -15,6 +14,7 @@ const batchSchema = new Schema({
   unitOfMeasure: { type: String, required: true, trim: true },
   wholesalePrice: { type: Schema.Types.Decimal128 },
   retailPrice: { type: Schema.Types.Decimal128 },
+  receiptReversedAt: { type: Date },
   batchStatus: { type: String, enum: ['ACTIVE', 'BLOCKED', 'QUARANTINED', 'EXPIRED', 'DEPLETED'], default: 'ACTIVE' },
   safetyStatus: { type: String, enum: ['CLEAR', 'UNDER_REVIEW', 'MATCHED', 'RESOLVED'], default: 'CLEAR' },
 }, {

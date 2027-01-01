@@ -1,173 +1,163 @@
-/**
- * DRY RUN by default. To mutate a database: --apply plus explicit allow-list environment.
- * Do not run against the team's shared development database or production.
- */
-import dotenv from 'dotenv';
-import path from 'path';
-import mongoose from 'mongoose';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import bcrypt from 'bcryptjs';
-import { randomBytes } from 'node:crypto';
+import mongoose from 'mongoose';
+import { app } from '../server';
 import Pharmacy from '../models/Pharmacy';
+import PharmacySetting from '../models/PharmacySetting';
+import PharmacyUser from '../models/PharmacyUser';
 import User from '../models/User';
+import Role, { type RoleName } from '../models/Role';
 import Supplier from '../models/Supplier';
 import MedicineCatalog from '../models/MedicineCatalog';
 import PharmacyMedicine from '../models/PharmacyMedicine';
-import GRN from '../models/Grn';
-import GRNItem from '../models/GrnItem';
 import Batch from '../models/Batch';
-import StockMovement from '../models/StockMovement';
-import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
-import { createPublicAvailabilityProjection, type EligibleStockLot } from '../services/eligibleStock';
+import { colomboToday } from '../services/eligibleStock';
+import { reconcileLedger } from '../utils/reconcileLedger';
+import { reconcileAvailability } from '../utils/reconcileAvailability';
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
-
-const DEMO_PHARMACY_NAME = 'AidFast M2 QA Pharmacy';
-const APPLY = process.argv.includes('--apply');
-
-const fixtureMedicines = [
-  { medicineCode: 'M2QA-MED-001', medicineName: 'Paracetamol Tablet 500 mg', genericName: 'Paracetamol',
-    brandTradeName: 'M2 QA Example', category: 'Pharmaceutical Medicines', manufacturer: 'M2 Demo Manufacturer',
-    strength: '500 mg', dosageForm: 'Tablet', packSize: '100 tablets', minimumStockLevel: 30, baseUnit: 'tablet' },
-  { medicineCode: 'M2QA-MED-002', medicineName: 'Oral Rehydration Salts Sachets', genericName: 'Oral Rehydration Salts',
-    brandTradeName: 'M2 QA ORS', category: 'Pharmaceutical Medicines', manufacturer: 'M2 Demo Manufacturer',
-    strength: '1 sachet', dosageForm: 'Powder', packSize: '20 sachets', minimumStockLevel: 10, baseUnit: 'sachet' }
-];
-
-const receiptLots = [
-  { medicineCode: 'M2QA-MED-001', batchNumber: 'M2QA-PAR-LOT1', receivedDate: '2026-09-01', expiryDate: '2027-04-30', quantity: 50, batchStatus: 'ACTIVE' as const },
-  { medicineCode: 'M2QA-MED-001', batchNumber: 'M2QA-PAR-LOT2', receivedDate: '2026-10-01', expiryDate: '2028-09-01', quantity: 120, batchStatus: 'ACTIVE' as const },
-  { medicineCode: 'M2QA-MED-001', batchNumber: 'M2QA-PAR-EXPIRED', receivedDate: '2025-08-01', expiryDate: '2026-09-01', quantity: 10, batchStatus: 'EXPIRED' as const },
-  { medicineCode: 'M2QA-MED-001', batchNumber: 'M2QA-PAR-BLOCKED', receivedDate: '2026-08-01', expiryDate: '2028-09-01', quantity: 30, batchStatus: 'BLOCKED' as const },
-  { medicineCode: 'M2QA-MED-002', batchNumber: 'M2QA-ORS-LOW', receivedDate: '2026-10-15', expiryDate: '2028-03-01', quantity: 6, batchStatus: 'ACTIVE' as const }
-];
-
-async function run(): Promise<void> {
-  if (!APPLY) {
-    console.log('DRY RUN: No database writes. M2 demo fixtures:', receiptLots.map(x => x.batchNumber));
-    console.log('To apply ONLY to an isolated QA database: set MONGO_URI, M2_SEED_TARGET_DB and AIDFAST_ALLOW_M2_SEED=YES; then pass --apply.');
-    return;
+const localModes = ['test', 'development'];
+export async function startDemoDatabase(port: string) {
+  if (!localModes.includes(process.env.NODE_ENV ?? '') || mongoose.connection.readyState !== 0 ||
+      !/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) {
+    throw new Error('Use a fresh, local demo process.');
   }
-  if (process.env.NODE_ENV === 'production' || process.env.AIDFAST_ALLOW_M2_SEED !== 'YES' || !process.env.M2_SEED_TARGET_DB) {
-    throw new Error('Refusing seed: must be non-production with AIDFAST_ALLOW_M2_SEED=YES and M2_SEED_TARGET_DB configured');
+  const name = 'aidfast_m2_demo_' + randomUUID().replace(/-/g, '');
+  await mongoose.connect('mongodb://127.0.0.1:' + port + '/' + name + '?directConnection=true',
+    { serverSelectionTimeoutMS: 8000, autoIndex: false, autoCreate: false });
+  const db = mongoose.connection.db!;
+  const hello = await db.admin().command({ hello: 1 });
+  if (mongoose.connection.host !== '127.0.0.1' || db.databaseName !== name ||
+      !['aidfastM2Demo', 'aidfastDay10'].includes(hello.setName) || !hello.isWritablePrimary ||
+      (await db.listCollections().toArray()).length !== 0) {
+    throw new Error('The demo requires a new disposable local replica set.');
   }
-  const mongoUri = process.env.MONGO_URI;
-  if (!mongoUri) throw new Error('MONGO_URI is missing from backend/.env');
+  for (const model of Object.values(mongoose.models)) {
+    await model.createCollection();
+    await model.createIndexes();
+  }
+  return seedM2Demo();
+}
 
-  await mongoose.connect(mongoUri);
+async function seedM2Demo() {
+  // Use the actual HTTP routes for all receipts, sales, holds and adjustments.
+  const server = app.listen(0, '127.0.0.1');
   try {
-    const actualDB = mongoose.connection.name;
-    if (actualDB !== process.env.M2_SEED_TARGET_DB || !actualDB.toLowerCase().includes('m2')) {
-      throw new Error(`Refusing seed: connected to ${actualDB}; allowed QA database must equal M2_SEED_TARGET_DB and include 'm2'`);
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No demo listener');
+    const url = 'http://127.0.0.1:' + address.port + '/api/v1';
+    async function send(path: string, body: unknown, token?: string, method = 'POST') {
+      const response = await fetch(url + path, {
+        method, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(15000),
+        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }
+      });
+      const payload = await response.json() as { message?: string; token?: string; data?: { _id: string } };
+      if (!response.ok) throw new Error(path + ' (' + response.status + ') ' + (payload.message ?? 'Demo setup failed'));
+      return payload;
     }
 
-    const pharmacy = await Pharmacy.findOneAndUpdate(
-      { name: DEMO_PHARMACY_NAME },
-      { $setOnInsert: { name: DEMO_PHARMACY_NAME, address: 'Example QA-only location, Sri Lanka', status: 'ACTIVE' } },
-      { upsert: true, new: true, runValidators: true }
-    );
-    const disabledUser = async (email: string, fullName: string) => User.findOneAndUpdate(
-      { email },
-      { $setOnInsert: { email, fullName, password: await bcrypt.hash(randomBytes(32).toString('hex'), 10), isActive: false } },
-      { upsert: true, new: true, runValidators: true }
-    );
-    const preparedBy = await disabledUser('m2qa-preparer@example.invalid', 'M2 QA Preparer (Disabled)');
-    const verifiedBy = await disabledUser('m2qa-verifier@example.invalid', 'M2 QA Verifier (Disabled)');
-    if (String(preparedBy._id) === String(verifiedBy._id)) throw new Error('Distinct verifier required');
-
-    const supplier = await Supplier.findOneAndUpdate(
-      { pharmacyId: pharmacy._id, supplierName: 'M2 QA Distributor' },
-      { $setOnInsert: { pharmacyId: pharmacy._id, supplierName: 'M2 QA Distributor', status: 'ACTIVE' } },
-      { upsert: true, new: true, runValidators: true }
-    );
-
-    const meds = new Map<string, { id: mongoose.Types.ObjectId; unit: string }>();
-    for (const fixture of fixtureMedicines) {
-      const { minimumStockLevel, baseUnit, ...catalogFields } = fixture;
-      const med = await MedicineCatalog.findOneAndUpdate(
-        { medicineCode: catalogFields.medicineCode },
-        { $setOnInsert: { ...catalogFields, status: 'ACTIVE' } },
-        { upsert: true, new: true, runValidators: true }
-      );
-      await PharmacyMedicine.findOneAndUpdate(
-        { pharmacyId: pharmacy._id, medicineId: med._id },
-        { $setOnInsert: { pharmacyId: pharmacy._id, medicineId: med._id, minimumStockLevel, isPubliclyVisible: true, status: 'ACTIVE' } },
-        { upsert: true, new: true, runValidators: true }
-      );
-      meds.set(fixture.medicineCode, { id: med._id as mongoose.Types.ObjectId, unit: baseUnit });
+    const today = colomboToday(new Date());
+    function date(offset: number) {
+      const d = new Date(today + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() + offset);
+      return d.toISOString().slice(0, 10);
+    }
+    const accounts: Array<{ email: string; password: string; role: RoleName; pharmacy: string }> = [];
+    async function tenant(label: string) {
+      const name = 'Demo Pharmacy ' + label;
+      const pharmacy = await Pharmacy.create({ name, pharmacyName: name, address: 'Training site ' + label,
+        status: 'ACTIVE', isPubliclyVisible: true, publicApprovedAt: new Date() });
+      const pharmacyId = String(pharmacy._id);
+      await PharmacySetting.create({ pharmacyId, publicAvailabilityEnabled: true });
+      const supplier = await Supplier.create({ pharmacyId, supplierName: 'Demo Distributor ' + label });
+      async function member(role: RoleName) {
+        const record = await Role.findOneAndUpdate({ name: role }, { $setOnInsert: { description: role } },
+          { upsert: true, returnDocument: 'after' });
+        const email = (label + '.' + role).toLowerCase() + '@example.invalid';
+        const password = randomBytes(12).toString('hex');
+        const user = await User.create({ email, fullName: 'Demo ' + role + ' ' + label,
+          password: await bcrypt.hash(password, 10) });
+        await PharmacyUser.create({ pharmacyId, userId: user._id, roleId: record._id });
+        const login = await send('/auth/login', { email, password });
+        const selected = await send('/auth/select-pharmacy', { pharmacyId }, login.token);
+        if (!selected.token) throw new Error('Demo login failed');
+        accounts.push({ email, password, role, pharmacy: name });
+        return selected.token;
+      }
+      const admin = await member('ADMIN');
+      const verifier = await member('VERIFIER');
+      const api = async (path: string, body: unknown, token = admin, method = 'POST') =>
+        (await send('/pharmacies/' + pharmacyId + path, body, token, method)).data;
+      const link = (medicineId: string, visible = true) => PharmacyMedicine.create({
+        pharmacyId, medicineId, minimumStockLevel: 5, isPubliclyVisible: visible
+      });
+      async function receive(invoice: string, daysAgo: number, items: ReturnType<typeof line>[]) {
+        const grn = await api('/grns', { supplierId: supplier._id, invoiceNumber: 'DEMO-' + label + '-' + invoice,
+          receivedDate: date(-daysAgo), items });
+        const path = '/grns/' + grn!._id;
+        await api(path + '/submit', {});
+        await api(path + '/confirm', {}, verifier);
+      }
+      return { pharmacyId, link, member, api, receive };
+    }
+    function line(medicineId: string, batchNumber: string, receivedQuantity: number, days: number) {
+      return { medicineId, batchNumber, receivedQuantity, expiryDate: date(days),
+        unitOfMeasure: 'tablet', rejectedQuantity: 0, damagedQuantity: 0, wholesalePrice: '1.00', retailPrice: '2.50' };
     }
 
-    for (let i = 0; i < receiptLots.length; i++) {
-      const lot = receiptLots[i];
-      const medicine = meds.get(lot.medicineCode);
-      if (!medicine) throw new Error('Unknown fixture medicine');
-      const num = `M2QA-GRN-${String(i + 1).padStart(3, '0')}`;
-      const source = await GRN.findOneAndUpdate(
-        { pharmacyId: pharmacy._id, grnNumber: num },
-        { $setOnInsert: {
-          pharmacyId: pharmacy._id, supplierId: supplier._id, grnNumber: num, invoiceNumber: `M2QA-INV-${i + 1}`,
-          receivedDate: new Date(`${lot.receivedDate}T00:00:00.000Z`), status: 'CONFIRMED', inventoryPosted: true,
-          createdBy: preparedBy._id, submittedBy: preparedBy._id, verifiedBy: verifiedBy._id,
-          confirmedBy: verifiedBy._id, verifiedAt: new Date(), confirmedAt: new Date()
-        } },
-        { upsert: true, new: true, runValidators: true }
-      );
-      const item = await GRNItem.findOneAndUpdate(
-        { pharmacyId: pharmacy._id, grnId: source._id, batchNumber: lot.batchNumber },
-        { $setOnInsert: {
-          pharmacyId: pharmacy._id, grnId: source._id, medicineId: medicine.id,
-          batchNumber: lot.batchNumber, expiryDate: new Date(`${lot.expiryDate}T00:00:00.000Z`),
-          receivedQuantity: lot.quantity, acceptedQuantity: lot.quantity, rejectedQuantity: 0,
-          unitOfMeasure: medicine.unit, wholesalePrice: mongoose.Types.Decimal128.fromString('1.00')
-        } },
-        { upsert: true, new: true, runValidators: true }
-      );
-      const batch = await Batch.findOneAndUpdate(
-        { pharmacyId: pharmacy._id, grnItemId: item._id },
-        { $setOnInsert: {
-          pharmacyId: pharmacy._id, medicineId: medicine.id, supplierId: supplier._id,
-          grnItemId: item._id, batchNumber: lot.batchNumber,
-          receivedDate: new Date(`${lot.receivedDate}T00:00:00.000Z`),
-          expiryDate: new Date(`${lot.expiryDate}T00:00:00.000Z`),
-          initialQuantity: lot.quantity, currentQuantity: lot.quantity,
-          unitOfMeasure: medicine.unit, wholesalePrice: mongoose.Types.Decimal128.fromString('1.00'),
-          retailPrice: mongoose.Types.Decimal128.fromString('1.50'), batchStatus: lot.batchStatus,
-          safetyStatus: 'CLEAR'
-        } },
-        { upsert: true, new: true, runValidators: true }
-      );
-      if (!item.batchId) await GRNItem.updateOne({ _id: item._id }, { $set: { batchId: batch._id } });
-      await StockMovement.findOneAndUpdate(
-        { pharmacyId: pharmacy._id, idempotencyKey: `m2qa:${num}:receipt` },
-        { $setOnInsert: {
-          pharmacyId: pharmacy._id, medicineId: medicine.id, batchId: batch._id,
-          performedBy: verifiedBy._id, movementType: 'GRN_RECEIPT', quantityDelta: lot.quantity,
-          quantityBefore: 0, quantityAfter: lot.quantity, reason: 'M2 QA demo seed fixture',
-          referenceType: 'GRNItem', referenceId: item._id, idempotencyKey: `m2qa:${num}:receipt`,
-          occurredAt: new Date(`${lot.receivedDate}T00:00:00.000Z`)
-        } },
-        { upsert: true, new: true, runValidators: true }
-      );
+    const a = await tenant('North');
+    const reviewer = await a.member('PHARMACIST');
+    const b = await tenant('South');
+    async function product(code: string, name: string, visible = true) {
+      const m = await MedicineCatalog.create({ medicineCode: 'DEMO-' + code, genericName: name,
+        medicineName: name + ' Tablet 10 mg', brandTradeName: 'Training ' + code, dosageForm: 'Tablet',
+        strength: '10 mg', category: 'Pharmaceutical Medicines', manufacturer: 'Demo Labs', packSize: '10 tablets' });
+      await a.link(String(m._id), visible);
+      return String(m._id);
     }
-
-    // Publish only availability status, not the exact quantity.
-    for (const [, med] of meds) {
-      const batches = await Batch.find({ pharmacyId: pharmacy._id, medicineId: med.id }).lean();
-      const lots: EligibleStockLot[] = batches.map(b => ({
-        pharmacyId: String(b.pharmacyId), medicineId: String(b.medicineId),
-        currentQuantity: b.currentQuantity, batchStatus: b.batchStatus, safetyStatus: b.safetyStatus,
-        expiryDate: b.expiryDate
-      }));
-      const now = new Date();
-      const projection = createPublicAvailabilityProjection(lots, String(pharmacy._id), String(med.id), 10, true, now);
-      await PublicAvailabilitySnapshot.findOneAndUpdate(
-        { pharmacyId: pharmacy._id, medicineId: med.id },
-        { $set: { ...projection, sourceVersion: 1 } },
-        { upsert: true, new: true, runValidators: true }
-      );
+    const regular = await product('001', 'Sample Amber');
+    const low = await product('002', 'Sample Birch');
+    const held = await product('003', 'Sample Coral');
+    const sold = await product('004', 'Sample Drift');
+    const expired = await product('005', 'Sample Elm', false);
+    await b.link(regular);
+    await a.receive('001', 40, [line(regular, 'LOT-101', 25, 100), line(low, 'LOT-202', 4, 225),
+      line(held, 'LOT-303', 12, 300), line(sold, 'LOT-404', 2, 500), line(expired, 'LOT-505', 6, -1)]);
+    await a.receive('002', 8, [line(regular, 'LOT-102', 10, 500)]);
+    await b.receive('001', 10, [line(regular, 'LOT-101', 3, 500)]);
+    const batch = (batchNumber: string) => Batch.findOne({ pharmacyId: a.pharmacyId, batchNumber }).orFail();
+    await a.api('/inventory/batches/' + (await batch('LOT-303'))._id + '/status',
+      { requestedStatus: 'QUARANTINED', reason: 'Training inspection hold' }, undefined, 'PATCH');
+    const sale = await a.api('/sales', { items: [
+      { medicineId: regular, quantity: 3, unitPrice: 2.5 }, { medicineId: sold, quantity: 2, unitPrice: 2.5 }
+    ] });
+    await a.api('/sales/' + sale!._id + '/complete', {});
+    const adjust = async (lot: string, delta: number) => {
+      const draft = await a.api('/stock-adjustments', { batchId: (await batch(lot))._id,
+        adjustmentType: 'STOCK_COUNT', quantityDelta: delta, reason: 'Training shelf count for ' + lot });
+      const path = '/stock-adjustments/' + draft!._id;
+      await a.api(path + '/submit', {});
+      return path;
+    };
+    const path = await adjust('LOT-101', -2);
+    await a.api(path + '/approve', {}, reviewer);
+    await a.api(path + '/post', { expectedQuantity: 22 });
+    await adjust('LOT-202', 1);
+    for (const { pharmacyId } of [a, b]) {
+      const ledger = await reconcileLedger(pharmacyId);
+      const snapshots = await reconcileAvailability(pharmacyId);
+      if (!ledger.consistent || snapshots.current !== snapshots.checked || snapshots.failed) {
+        throw new Error('Demo inventory failed verification');
+      }
     }
-    console.log(`Seeded/verified ${receiptLots.length} M2 QA batches for ${DEMO_PHARMACY_NAME} in database ${actualDB}.`);
+    return { accounts, north: a.pharmacyId, south: b.pharmacyId, regular, low, held, sold, expired };
   } finally {
-    await mongoose.disconnect();
+    await new Promise<void>(resolve => server.close(() => resolve()));
   }
 }
-run().catch(err => { console.error(err); process.exitCode = 1; });
+
+if (require.main === module) {
+  console.error('Use npm run demo:m2 to start a disposable training database.');
+  process.exitCode = 1;
+}

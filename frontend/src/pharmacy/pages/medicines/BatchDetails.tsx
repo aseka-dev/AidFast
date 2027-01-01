@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../../shared/context/useAuth';
 import { useLive, type BatchDetail } from './inventoryApi';
 import { RequestState } from './ScreenControls';
 import { calendarDate, price, quantity, stockLabel, unitName, words } from './stockFormat';
@@ -62,6 +64,7 @@ function MedicineBalances({ medicineId, pharmacyId }: { medicineId: string; phar
 
 export function BatchDetails({ id, back, backLabel }: { id: string; back: () => void; backLabel: string }) {
   const { value, ...state } = useLive<{ data: BatchDetail }>('batches/' + encodeURIComponent(id));
+  const { hasPermission } = useAuth();
   const b = value?.data;
   const unit = b?.unitOfMeasure;
   const info = b ? [
@@ -78,7 +81,13 @@ export function BatchDetails({ id, back, backLabel }: { id: string; back: () => 
       {b && <>
         <header className="afd4-heading"><div><h1>Batch {b.batchNumber}</h1>
           <p>{b.medicineId?.medicineName ?? 'Unknown product'} · {b.medicineId?.medicineCode}</p></div>
-          <button type="button" className="afd4-button afd4-outline" onClick={state.refresh}>Refresh</button>
+          <div className="m2-actions">
+            <button type="button" className="afd4-button afd4-outline" onClick={state.refresh}>Refresh</button>
+            <Link className="afd4-button afd4-primary"
+              to={'/dashboard/inventory?' + new URLSearchParams({ view: 'adjustments', pharmacyId: b.pharmacyId, batchId: b._id })}>
+              {hasPermission('inventory:adjust') ? 'Adjust stock' : 'Adjustment history'}
+            </Link>
+          </div>
         </header>
         <div className="afd4-card m2-summary">
           <div><small>Available</small><strong>{quantity(b.availableQuantity)} <span>{unitName(b.unitOfMeasure, b.availableQuantity)}</span></strong>

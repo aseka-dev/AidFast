@@ -35,6 +35,19 @@ export interface ReturnRecord {
   items: ReturnItemRecord[];
 }
 
+export interface DamagedReturnRecord {
+  _id: string;
+  medicineId: string | { _id: string; medicineName?: string };
+  batchId: string | { _id: string; batchNumber?: string };
+  quantity: number;
+  reason: string;
+  description?: string;
+  status: "recorded" | "disposed";
+  recordedDate: string;
+  disposalDate?: string;
+  disposalReason?: string;
+}
+
 export interface ConfirmedGrn {
   _id: string;
   grnNumber: string;
@@ -52,7 +65,7 @@ export interface ConfirmedGrn {
 async function request<T>(
   pharmacyId: string,
   token: string,
-  resource: "returns" | "grns/confirmed",
+  resource: "returns" | "returns/damaged-stock" | "grns/confirmed",
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -76,6 +89,31 @@ async function request<T>(
 
 export const getReturns = (pharmacyId: string, token: string) =>
   request<ReturnRecord[]>(pharmacyId, token, "returns", "");
+
+export const getDamagedReturns = (pharmacyId: string, token: string) =>
+  request<DamagedReturnRecord[]>(
+    pharmacyId,
+    token,
+    "returns/damaged-stock",
+    ""
+  );
+
+export const disposeDamagedReturn = (
+  pharmacyId: string,
+  token: string,
+  damagedStockId: string,
+  reason: string
+) =>
+  request<DamagedReturnRecord>(
+    pharmacyId,
+    token,
+    "returns",
+    `/damaged-stock/${encodeURIComponent(damagedStockId)}/dispose`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    }
+  );
 
 export const createReturn = (
   pharmacyId: string,

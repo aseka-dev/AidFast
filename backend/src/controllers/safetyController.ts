@@ -309,6 +309,7 @@ export const applySafetyAction = async (
         return res.status(200).json({
             success: true,
             matchId,
+            data: result,
             result
         });
     } catch (error) {
