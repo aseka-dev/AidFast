@@ -15,10 +15,12 @@ export interface StockAdjustmentRecord {
   quantityDelta: number;
   reason: string;
   approvalStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
-  batchId: string | BatchSummary;
-  createdBy: string | { _id: string };
+  batchId: string | BatchSummary | null;
+  createdBy: string | { _id: string } | null;
   approvedBy?: string | { _id: string };
   rejectionReason?: string;
+  reviewComment?: string;
+  postedMovementId?: string;
   createdAt: string;
 }
 
@@ -75,10 +77,10 @@ export const reviewStockAdjustment = (
   pharmacyId: string,
   token: string,
   adjustmentId: string,
-  decision: "approve" | "reject",
+  decision: "submit" | "approve" | "reject" | "post",
   rejectionReason?: string
 ) =>
-  request<StockAdjustmentRecord>(
+  request<StockAdjustmentRecord | { movementId: string; applied: boolean }>(
     pharmacyId,
     token,
     "stock-adjustments",
@@ -86,7 +88,7 @@ export const reviewStockAdjustment = (
     {
       method: "POST",
       ...(decision === "reject"
-        ? { body: JSON.stringify({ rejectionReason }) }
+        ? { body: JSON.stringify({ comment: rejectionReason }) }
         : {})
     }
   );

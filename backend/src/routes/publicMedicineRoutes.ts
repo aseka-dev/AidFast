@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 
 import MedicineCatalog from '../models/MedicineCatalog';
 import PharmacyMedicine from '../models/PharmacyMedicine';
+import PharmacySetting from '../models/PharmacySetting';
 import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
 
 import {
@@ -18,6 +19,17 @@ const publicPharmacyFilter = {
     isPubliclyVisible: true,
     publicApprovedAt: { $ne: null }
 };
+
+// Check the current pharmacy policy even when the snapshot predates the setting.
+async function publicPharmacies(pharmacyIds: mongoose.Types.ObjectId[]) {
+    const disabled = await PharmacySetting.distinct('pharmacyId', {
+        pharmacyId: { $in: pharmacyIds }, publicAvailabilityEnabled: false
+    });
+    return mongoose.connection.collection('pharmacies')
+        .find({ _id: { $in: pharmacyIds, $nin: disabled }, ...publicPharmacyFilter })
+        .project({ _id: 1 })
+        .toArray();
+}
 
 // GET /api/v1/public/medicines?q=paracetamol
 const searchMedicines: RequestHandler = async (req, res) => {
@@ -94,14 +106,7 @@ const searchMedicines: RequestHandler = async (req, res) => {
         ];
 
         // Keep only active, approved, publicly visible pharmacies.
-        const eligiblePharmacies = await mongoose.connection
-            .collection('pharmacies')
-            .find({
-                _id: { $in: pharmacyIds },
-                ...publicPharmacyFilter
-            })
-            .project({ _id: 1 })
-            .toArray();
+        const eligiblePharmacies = await publicPharmacies(pharmacyIds);
 
         if (eligiblePharmacies.length === 0) {
             res.status(200).json({
@@ -224,14 +229,7 @@ const getMedicineAvailability: RequestHandler = async (req, res) => {
             snapshot => snapshot.pharmacyId
         );
 
-        const eligiblePharmacies = await mongoose.connection
-            .collection('pharmacies')
-            .find({
-                _id: { $in: pharmacyIds },
-                ...publicPharmacyFilter
-            })
-            .project({ _id: 1 })
-            .toArray();
+        const eligiblePharmacies = await publicPharmacies(pharmacyIds);
 
         const eligiblePharmacyIds = new Set(
             eligiblePharmacies.map(pharmacy => String(pharmacy._id))
