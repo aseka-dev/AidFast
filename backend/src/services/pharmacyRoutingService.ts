@@ -17,6 +17,8 @@ export async function findPharmaciesByArea(area: string) {
 
     return Pharmacy.find({
     status: 'ACTIVE',
+        isPubliclyVisible: true,
+        publicApprovedAt: { $ne: null },
     address: {
         $regex: escapeRegex(town),
         $options: 'i'
@@ -32,6 +34,8 @@ export async function findSpecificPharmacy(pharmacyId: string) {
 
     return Pharmacy.findOne({
     _id: pharmacyId,
-    status: 'ACTIVE'
+    status: 'ACTIVE',
+        isPubliclyVisible: true,
+        publicApprovedAt: { $ne: null }
 });
 }
