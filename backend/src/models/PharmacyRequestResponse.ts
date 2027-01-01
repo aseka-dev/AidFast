@@ -68,6 +68,14 @@ const pharmacyRequestResponseSchema =
         }
     );
 
+    // Ensure each request recipient has only one response
+    pharmacyRequestResponseSchema.index(
+        { requestRecipientId: 1 },
+        { unique: true }
+    );
+
+
+
 export default mongoose.model<IPharmacyRequestResponse>(
     'PharmacyRequestResponse',
     pharmacyRequestResponseSchema

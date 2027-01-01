@@ -5,21 +5,21 @@ import type {
 } from '../dto/community.dto';
 
 import {
-    medicineRequestSubmissionLimit
+    medicineRequestSubmissionLimit,
+    medicineRequestTrackingLimit
 } from '../middleware/publicRequestRateLimit';
 
 import {
-    submitMedicineRequest as saveMedicineRequest
+    submitMedicineRequest as saveMedicineRequest,
+    trackMedicineRequest
 } from '../services/medicineRequestService';
 
 const router = Router();
 
 // POST /api/v1/public/medicine-requests
 const submitMedicineRequest: RequestHandler = async (req, res) => {
-
     const request = (req.body ?? {}) as Partial<SubmitMedicineRequestDTO>;
 
-    // Validate medicine name
     if (
         typeof request.medicineName !== 'string' ||
         !request.medicineName.trim()
@@ -31,7 +31,6 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         return;
     }
 
-    // Validate request destination
     if (
         request.requestDestination !== 'NEARBY_PARTICIPATING_PHARMACIES' &&
         request.requestDestination !== 'SPECIFIC_PHARMACY'
@@ -43,7 +42,6 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         return;
     }
 
-    // Validate selected pharmacy
     if (
         request.requestDestination === 'SPECIFIC_PHARMACY' &&
         (
@@ -58,7 +56,6 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         return;
     }
 
-    // Validate preferred area
     if (
         request.requestDestination === 'NEARBY_PARTICIPATING_PHARMACIES' &&
         (
@@ -72,55 +69,51 @@ const submitMedicineRequest: RequestHandler = async (req, res) => {
         });
         return;
     }
-// Validate contact preference
-if (
-    request.contactPreference !== 'REFERENCE_ONLY' &&
-    request.contactPreference !== 'PHONE'
-) {
-    res.status(400).json({
-        success: false,
-        message: 'Please select a valid contact preference'
-    });
-    return;
-}
 
-// Validate phone and consent only when phone contact is selected
-if (request.contactPreference === 'PHONE') {
     if (
-        typeof request.phone !== 'string' ||
-        !/^\+?[0-9]{9,15}$/.test(request.phone.trim())
+        request.contactPreference !== 'REFERENCE_ONLY' &&
+        request.contactPreference !== 'PHONE'
     ) {
         res.status(400).json({
             success: false,
-            message: 'Valid phone number is required'
+            message: 'Please select a valid contact preference'
         });
         return;
     }
 
-    if (request.consentAccepted !== true) {
+    if (request.contactPreference === 'PHONE') {
+        if (
+            typeof request.phone !== 'string' ||
+            !/^\+?[0-9]{9,15}$/.test(request.phone.trim())
+        ) {
+            res.status(400).json({
+                success: false,
+                message: 'Valid phone number is required'
+            });
+            return;
+        }
+
+        if (request.consentAccepted !== true) {
+            res.status(400).json({
+                success: false,
+                message: 'Customer consent is required'
+            });
+            return;
+        }
+    }
+
+    if (
+        request.contactPreference === 'REFERENCE_ONLY' &&
+        request.phone?.trim()
+    ) {
         res.status(400).json({
             success: false,
-            message: 'Customer consent is required'
+            message: 'Phone number must not be provided for reference-only requests'
         });
         return;
     }
-}
 
-// Do not accept phone details for reference-only requests
-if (
-    request.contactPreference === 'REFERENCE_ONLY' &&
-    request.phone?.trim()
-) {
-    res.status(400).json({
-        success: false,
-        message: 'Phone number must not be provided for reference-only requests'
-    });
-    return;
-}
-
-    // Submit the request through the service layer.
-// The service handles encryption and pharmacy routing.
-        try {
+    try {
         const result = await saveMedicineRequest(
             request as SubmitMedicineRequestDTO
         );
@@ -142,10 +135,65 @@ if (
     }
 };
 
+// POST /api/v1/public/medicine-requests/track
+const trackPublicMedicineRequest: RequestHandler = async (req, res) => {
+    const { requestReference, trackingToken } = req.body ?? {};
+
+    if (
+        typeof requestReference !== 'string' ||
+        typeof trackingToken !== 'string' ||
+        !requestReference.trim() ||
+        !trackingToken.trim()
+    ) {
+        res.status(400).json({
+            success: false,
+            message: 'Request reference and tracking token are required'
+        });
+        return;
+    }
+
+    try {
+        const result = await trackMedicineRequest(
+            requestReference.trim(),
+            trackingToken.trim()
+        );
+
+        if (!result) {
+            res.status(404).json({
+                success: false,
+                message: 'Invalid request reference or tracking token'
+            });
+            return;
+        }
+
+        res.status(200).json({
+            success: true,
+            data: result
+        });
+    } catch (error) {
+        console.error(
+            'Medicine request tracking failed:',
+            error instanceof Error ? error.message : 'Unknown error'
+        );
+
+        res.status(500).json({
+            success: false,
+            message: 'Unable to retrieve medicine request status'
+        });
+    }
+};
+
 router.post(
     '/',
     medicineRequestSubmissionLimit,
     submitMedicineRequest
+);
+
+// Public medicine request tracking
+router.post(
+    '/track',
+    medicineRequestTrackingLimit,
+    trackPublicMedicineRequest
 );
 
 export default router;

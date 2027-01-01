@@ -38,6 +38,8 @@ const getPublicPharmacies: RequestHandler = async (req, res) => {
                 address: 1,
                 city: 1,
                 district: 1,
+                latitude: 1,
+                longitude: 1,
                 openingHours: 1
             })
             .sort({ name: 1 })
@@ -49,6 +51,12 @@ const getPublicPharmacies: RequestHandler = async (req, res) => {
             address: pharmacy.address || '',
             city: pharmacy.city || '',
             district: pharmacy.district || '',
+            latitude: typeof pharmacy.latitude === 'number'
+                ? pharmacy.latitude
+                : undefined,
+            longitude: typeof pharmacy.longitude === 'number'
+                ? pharmacy.longitude
+                : undefined,
             openingHours: Array.isArray(pharmacy.openingHours)
                 ? pharmacy.openingHours
                 : undefined
@@ -99,6 +107,8 @@ const getPublicPharmacyById: RequestHandler = async (req, res) => {
                         address: 1,
                         city: 1,
                         district: 1,
+                        latitude: 1,
+                        longitude: 1,
                         openingHours: 1,
                         description: 1
                     }
@@ -119,6 +129,12 @@ const getPublicPharmacyById: RequestHandler = async (req, res) => {
             address: pharmacy.address || '',
             city: pharmacy.city || '',
             district: pharmacy.district || '',
+            latitude: typeof pharmacy.latitude === 'number'
+                ? pharmacy.latitude
+                : undefined,
+            longitude: typeof pharmacy.longitude === 'number'
+                ? pharmacy.longitude
+                : undefined,
             openingHours: Array.isArray(pharmacy.openingHours)
                 ? pharmacy.openingHours
                 : undefined

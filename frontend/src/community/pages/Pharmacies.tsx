@@ -1,7 +1,14 @@
 
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { apiUrl } from '../../shared/api';
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  MapContainer,
+  TileLayer,
+  CircleMarker,
+  Popup,
+} from "react-leaflet";
+import { apiUrl } from "../../shared/api";
+import "leaflet/dist/leaflet.css";
 
 type Pharmacy = {
   id: string;
@@ -9,6 +16,8 @@ type Pharmacy = {
   address: string;
   city: string;
   district: string;
+  latitude?: number;
+  longitude?: number;
   openingHours?: unknown[];
 };
 
@@ -18,19 +27,11 @@ type PharmacyResponse = {
   data: Pharmacy[];
 };
 
-const markerPositions = [
-  { top: '58%', left: '38%' },
-  { top: '68%', left: '51%' },
-  { top: '43%', left: '65%' },
-  { top: '32%', left: '27%' },
-  { top: '75%', left: '75%' },
-];
-
 const Pharmacies: React.FC = () => {
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -38,20 +39,18 @@ const Pharmacies: React.FC = () => {
     const loadPharmacies = async () => {
       try {
         setLoading(true);
-        setError('');
+        setError("");
 
-        const response = await fetch(
-          apiUrl('/api/v1/public/pharmacies')
-        );
+        const response = await fetch(apiUrl("/api/v1/public/pharmacies"));
 
         if (!response.ok) {
-          throw new Error('Unable to retrieve pharmacies.');
+          throw new Error("Unable to retrieve pharmacies.");
         }
 
         const result: PharmacyResponse = await response.json();
 
         if (!result.success) {
-          throw new Error(result.message || 'Unable to retrieve pharmacies.');
+          throw new Error(result.message || "Unable to retrieve pharmacies.");
         }
 
         if (!cancelled) {
@@ -62,7 +61,7 @@ const Pharmacies: React.FC = () => {
           setError(
             err instanceof Error
               ? err.message
-              : 'Something went wrong while loading pharmacies.'
+              : "Something went wrong while loading pharmacies.",
           );
         }
       } finally {
@@ -82,21 +81,30 @@ const Pharmacies: React.FC = () => {
   const filtered = pharmacies.filter((pharmacy) =>
     `${pharmacy.pharmacyName} ${pharmacy.city} ${pharmacy.district} ${pharmacy.address}`
       .toLowerCase()
-      .includes(search.toLowerCase().trim())
+      .includes(search.toLowerCase().trim()),
+  );
+
+  const pharmaciesWithCoordinates = filtered.filter(
+    (pharmacy) =>
+      typeof pharmacy.latitude === "number" &&
+      typeof pharmacy.longitude === "number" &&
+      Number.isFinite(pharmacy.latitude) &&
+      Number.isFinite(pharmacy.longitude) &&
+      pharmacy.latitude >= -90 &&
+      pharmacy.latitude <= 90 &&
+      pharmacy.longitude >= -180 &&
+      pharmacy.longitude <= 180,
   );
 
   return (
     <div className="bg-white text-[#103f35]">
-
       <section className="bg-[#f1f8f3] py-16">
         <div className="max-w-6xl mx-auto px-6">
           <p className="uppercase tracking-widest text-xs font-bold text-emerald-700 mb-3">
             Community Directory
           </p>
 
-          <h1 className="text-4xl font-light">
-            Find a Pharmacy
-          </h1>
+          <h1 className="text-4xl font-light">Find a Pharmacy</h1>
 
           <p className="text-gray-500 mt-4">
             Explore approved pharmacies participating in AidFast.
@@ -105,7 +113,6 @@ const Pharmacies: React.FC = () => {
       </section>
 
       <section className="max-w-6xl mx-auto px-6 py-12">
-
         <div className="max-w-5xl mx-auto flex items-center gap-4 border border-gray-200 rounded-md px-5 py-4">
           <span className="text-emerald-700" aria-hidden="true">
             &#9906;
@@ -122,50 +129,63 @@ const Pharmacies: React.FC = () => {
         </div>
 
         <div className="mt-14">
-          <h2 className="text-3xl font-light">
-            Nearby Pharmacies
-          </h2>
+          <h2 className="text-3xl font-light">Nearby Pharmacies</h2>
 
           <p className="text-gray-500 mt-2">
-            {loading ? 'Loading pharmacies...' : `${filtered.length} locations found`}
+            {loading
+              ? "Loading pharmacies..."
+              : `${filtered.length} locations found`}
           </p>
         </div>
 
-        <div className="relative mt-10 h-[350px] md:h-[400px] rounded-xl border border-gray-300 overflow-hidden bg-[#e6eeea]">
-
-          <svg
-            viewBox="0 0 1000 450"
-            preserveAspectRatio="none"
-            className="absolute inset-0 w-full h-full"
-            aria-hidden="true"
-          >
-            <path d="M-50 20 L1050 400" stroke="white" strokeWidth="22" />
-            <path d="M100 500 L580 -50" stroke="white" strokeWidth="22" />
-            <path d="M510 500 L560 -50" stroke="white" strokeWidth="18" />
-            <path d="M820 500 L600 -50" stroke="white" strokeWidth="22" />
-            <path d="M-50 280 L1050 60" stroke="white" strokeWidth="9" />
-          </svg>
-
-          {filtered.slice(0, markerPositions.length).map((pharmacy, index) => (
-            <Link
-              key={pharmacy.id}
-              to={`/pharmacies/${pharmacy.id}`}
-              title={pharmacy.pharmacyName}
-              style={markerPositions[index]}
-              className="absolute -translate-x-1/2 -translate-y-1/2 bg-emerald-700 text-white rounded-full w-9 h-9 flex items-center justify-center shadow-lg hover:scale-110 transition-transform"
+        {!loading && !error && (
+          <div className="mt-10 h-[350px] md:h-[450px] rounded-xl border border-gray-300 overflow-hidden shadow-sm">
+            <MapContainer
+              center={[7.09, 79.99]}
+              zoom={10}
+              scrollWheelZoom={true}
+              className="w-full h-full"
             >
-              +
-            </Link>
-          ))}
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
 
-          <span className="absolute bottom-5 left-5 text-gray-400 text-xl">
-            Gampaha
-          </span>
+              {pharmaciesWithCoordinates.map((pharmacy) => (
+                <CircleMarker
+                  key={pharmacy.id}
+                  center={[pharmacy.latitude!, pharmacy.longitude!]}
+                  radius={9}
+                  pathOptions={{
+                    color: "#ffffff",
+                    fillColor: "#047857",
+                    fillOpacity: 1,
+                    weight: 2,
+                  }}
+                >
+                  <Popup>
+                    <strong>{pharmacy.pharmacyName}</strong>
+                    <br />
+                    {pharmacy.address}
+                    <br />
+                    <Link to={`/pharmacies/${pharmacy.id}`}>
+                      View Pharmacy
+                    </Link>
+                  </Popup>
+                </CircleMarker>
+              ))}
+            </MapContainer>
+          </div>
+        )}
 
-          <span className="absolute top-4 right-4 text-xs text-gray-500 bg-white/80 px-3 py-1 rounded">
-            Illustrative map — not to scale
-          </span>
-        </div>
+        {!loading &&
+          !error &&
+          pharmaciesWithCoordinates.length === 0 &&
+          filtered.length > 0 && (
+            <p className="text-center text-gray-500 mt-4">
+              Map locations are not available for these pharmacies yet.
+            </p>
+          )}
 
         {loading && (
           <p className="text-center text-gray-500 py-10">
@@ -174,9 +194,7 @@ const Pharmacies: React.FC = () => {
         )}
 
         {!loading && error && (
-          <p className="text-center text-red-600 py-10">
-            {error}
-          </p>
+          <p className="text-center text-red-600 py-10">{error}</p>
         )}
 
         {!loading && !error && (
@@ -203,22 +221,23 @@ const Pharmacies: React.FC = () => {
                 <p className="text-sm text-gray-700 mt-2">
                   {[pharmacy.city, pharmacy.district]
                     .filter(Boolean)
-                    .join(', ')}
+                    .join(", ")}
                 </p>
 
-                {pharmacy.openingHours && pharmacy.openingHours.length > 0 && (
-                  <>
-                    <p className="uppercase text-xs text-gray-400 font-semibold mt-5">
-                      Opening Hours
-                    </p>
-
-                    {pharmacy.openingHours.map((hour, index) => (
-                      <p key={index} className="text-sm text-gray-700">
-                        {typeof hour === 'string' ? hour : ''}
+                {pharmacy.openingHours &&
+                  pharmacy.openingHours.length > 0 && (
+                    <>
+                      <p className="uppercase text-xs text-gray-400 font-semibold mt-5">
+                        Opening Hours
                       </p>
-                    ))}
-                  </>
-                )}
+
+                      {pharmacy.openingHours.map((hour, index) => (
+                        <p key={index} className="text-sm text-gray-700">
+                          {typeof hour === "string" ? hour : ""}
+                        </p>
+                      ))}
+                    </>
+                  )}
 
                 <div className="mt-auto pt-6">
                   <Link
@@ -236,11 +255,10 @@ const Pharmacies: React.FC = () => {
         {!loading && !error && filtered.length === 0 && (
           <p className="text-center text-gray-500 py-10">
             {pharmacies.length === 0
-              ? 'No approved pharmacies are currently available.'
-              : 'No pharmacies found matching your search.'}
+              ? "No approved pharmacies are currently available."
+              : "No pharmacies found matching your search."}
           </p>
         )}
-
       </section>
     </div>
   );

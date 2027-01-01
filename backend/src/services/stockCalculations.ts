@@ -43,10 +43,7 @@ export function calculateDashboardStockMetrics(
         throw new Error('Pharmacy ID is required');
     }
 
-    if (
-        !Number.isSafeInteger(lowStockThreshold) ||
-        lowStockThreshold < 0
-    ) {
+    if (!Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0) {
         throw new Error('Invalid low stock threshold');
     }
 
@@ -54,17 +51,8 @@ export function calculateDashboardStockMetrics(
         throw new Error('Invalid evaluation date');
     }
 
-    if (!Array.isArray(expiryAlertMonths)) {
-        throw new Error('Invalid expiry alert settings');
-    }
-
-    // Only use batches belonging to the selected pharmacy.
-    const pharmacyBatches = batches.filter(
-        batch => batch.pharmacyId === pharmacyId
-    );
-
-    // Convert pharmacy batches into eligible-stock calculation lots.
-    const lots: EligibleStockLot[] = pharmacyBatches.map(batch => ({
+    // Convert batches into eligible-stock calculation lots.
+    const lots: EligibleStockLot[] = batches.map(batch => ({
         pharmacyId: batch.pharmacyId,
         medicineId: batch.medicineId,
         currentQuantity: batch.currentQuantity,
@@ -78,8 +66,12 @@ export function calculateDashboardStockMetrics(
     let expiredBatches = 0;
     let expiringSoonBatches = 0;
 
-    // Calculate physical stock and expiry information.
-    for (const batch of pharmacyBatches) {
+    for (const batch of batches) {
+
+        // Never include another pharmacy's data.
+        if (batch.pharmacyId !== pharmacyId) {
+            continue;
+        }
 
         if (batch.batchStatus === 'ACTIVE') {
             activeBatches++;
@@ -114,17 +106,13 @@ export function calculateDashboardStockMetrics(
                 expiringSoonBatches++;
             }
         } catch (error) {
-            // Ignore batches outside the configured alert period.
             if (
                 error instanceof Error &&
-                error.message.includes(
-                    'outside the expiry alert period'
-                )
+                error.message.includes('outside the expiry alert period')
             ) {
                 continue;
             }
 
-            // Re-throw other errors.
             throw error;
         }
     }
@@ -132,7 +120,6 @@ export function calculateDashboardStockMetrics(
     let lowStockMedicines = 0;
     let outOfStockMedicines = 0;
 
-    // Calculate eligible stock for each medicine.
     for (const medicine of medicines) {
 
         if (
@@ -150,7 +137,7 @@ export function calculateDashboardStockMetrics(
         );
 
         // Use the higher of the pharmacy threshold
-        // and medicine-specific minimum stock level.
+        // and the medicine-specific minimum stock level.
         const effectiveThreshold = Math.max(
             medicine.minimumStockLevel,
             lowStockThreshold

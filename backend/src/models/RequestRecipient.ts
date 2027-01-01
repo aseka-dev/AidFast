@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IRequestRecipient extends Document {
@@ -19,6 +18,7 @@ export interface IRequestRecipient extends Document {
     deliveredAt?: Date;
     viewedAt?: Date;
     contactedAt?: Date;
+    respondedAt?: Date;
 }
 
 const requestRecipientSchema = new Schema<IRequestRecipient>(
@@ -59,6 +59,9 @@ const requestRecipientSchema = new Schema<IRequestRecipient>(
             type: Date
         },
         contactedAt: {
+            type: Date
+        },
+        respondedAt: {
             type: Date
         }
     },
