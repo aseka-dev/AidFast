@@ -7,6 +7,7 @@ const batchSchema = new Schema({
   grnItemId: { type: Schema.Types.ObjectId, ref: 'GRNItem', required: true },
   batchNumber: { type: String, required: true, trim: true },
   purchaseDate: { type: Date },
+  receiptReversedAt: { type: Date },
   receivedDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   currentQuantity: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
@@ -26,4 +27,5 @@ batchSchema.index({ pharmacyId: 1, medicineId: 1, expiryDate: 1 });
 batchSchema.index({ pharmacyId: 1, medicineId: 1, receivedDate: 1 });
 batchSchema.index({ pharmacyId: 1, batchNumber: 1 }); // NOT unique
 
+batchSchema.index({ pharmacyId: 1, expiryDate: 1, _id: 1 });
 export default mongoose.model('Batch', batchSchema);

@@ -219,12 +219,11 @@ export const completeSale = async (
       });
       return;
     }
+    if (error instanceof StockPostingError) {
+      res.status(error.httpStatus).json({ success: false, message: error.message });
+      return;
+    }
     console.error("Unable to complete sale:", error);
-    res.status(500).json({
-      success: false,
-      message: error instanceof Error
-        ? error.message
-        : "Unable to complete sale"
-    });
+    res.status(500).json({ success: false, message: "Unable to complete sale" });
   }
 };

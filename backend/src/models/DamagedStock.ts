@@ -14,6 +14,8 @@ export interface IDamagedStock extends Document {
   recordedBy: mongoose.Types.ObjectId;
   recordedDate: Date;
   disposalDate?: Date;
+  disposedBy?: mongoose.Types.ObjectId;
+  disposalReason?: string;
 }
 
 const DamagedStockSchema = new Schema<IDamagedStock>(
@@ -97,6 +99,15 @@ const DamagedStockSchema = new Schema<IDamagedStock>(
 
     disposalDate: {
       type: Date
+    },
+    disposedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User"
+    },
+    disposalReason: {
+      type: String,
+      trim: true,
+      maxlength: 500
     }
   },
   {
@@ -137,6 +148,36 @@ DamagedStockSchema.pre("validate", function () {
     this.invalidate(
       "disposalDate",
       "Disposal date is required for disposed stock"
+    );
+  }
+
+  if (
+    this.status === "disposed" &&
+    !this.disposedBy
+  ) {
+    this.invalidate(
+      "disposedBy",
+      "Disposed stock must identify the user who recorded its disposal"
+    );
+  }
+
+  if (
+    this.status === "disposed" &&
+    (!this.disposalReason || this.disposalReason.trim().length < 3)
+  ) {
+    this.invalidate(
+      "disposalReason",
+      "Disposed stock requires a reason of at least 3 characters"
+    );
+  }
+
+  if (
+    this.disposalReason &&
+    this.disposalReason.length > 500
+  ) {
+    this.invalidate(
+      "disposalReason",
+      "Disposal reason must be 500 characters or fewer"
     );
   }
 

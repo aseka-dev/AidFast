@@ -282,17 +282,16 @@ export const completeSaleService = async (
       }
 
       for (const item of saleItems) {
-        const [medicine, pharmacyMedicine] = await Promise.all([
-          MedicineCatalog.findOne({
-            _id: item.medicineId,
-            status: "ACTIVE"
-          }).session(session),
-          PharmacyMedicine.findOne({
-            pharmacyId,
-            medicineId: item.medicineId,
-            status: "ACTIVE"
-          }).session(session)
-        ]);
+        // Run operations sequentially on the shared transaction session.
+        const medicine = await MedicineCatalog.findOne({
+          _id: item.medicineId,
+          status: "ACTIVE"
+        }).session(session);
+        const pharmacyMedicine = await PharmacyMedicine.findOne({
+          pharmacyId,
+          medicineId: item.medicineId,
+          status: "ACTIVE"
+        }).session(session);
 
         if (!medicine || !pharmacyMedicine) {
           throw new SalesWorkflowError(

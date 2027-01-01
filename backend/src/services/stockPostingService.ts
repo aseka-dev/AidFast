@@ -30,7 +30,13 @@ export class CentralStockPostingService implements IStockPostingService {
 
   async post(command: StockPostingCommand, transactionSession?: mongoose.ClientSession): Promise<StockPostingResult> {
     validateStockPostingCommand(command);
-    const lookup = { pharmacyId: command.pharmacyId, idempotencyKey: command.idempotencyKey };
+    if (transactionSession && !transactionSession.inTransaction()) {
+      throw new StockPostingError('Caller must start a transaction before posting stock', 409);
+    }
+    const lookup = { pharmacyId: command.pharmacyId, idempotencyKey: command.idempotencyKey.trim() };
+
+    const session = transactionSession ?? await mongoose.startSession();
+    const ownsSession = !transactionSession;
 
     const replay = async (existing: any): Promise<StockPostingResult> => {
       if (!samePosting(command, {
@@ -39,7 +45,7 @@ export class CentralStockPostingService implements IStockPostingService {
         quantityDelta: existing.quantityDelta, referenceType: existing.referenceType,
         referenceId: str(existing.referenceId), performedById: str(existing.performedBy)
       })) throw new StockPostingError('Idempotency key reused for a different operation', 409);
-      const batch = await Batch.findOne({ _id: command.batchId, pharmacyId: command.pharmacyId, medicineId: command.medicineId });
+      const batch = await Batch.findOne({ _id: command.batchId, pharmacyId: command.pharmacyId, medicineId: command.medicineId }).session(session);
       if (!batch) throw new StockPostingError('Original batch not found', 404);
       return {
         movementId: str(existing._id), batchId: command.batchId,
@@ -48,8 +54,6 @@ export class CentralStockPostingService implements IStockPostingService {
       };
     };
 
-    const session = transactionSession ?? await mongoose.startSession();
-    const ownsSession = !transactionSession;
     try {
       try {
         const execute = async (): Promise<StockPostingResult> => {
@@ -61,6 +65,25 @@ export class CentralStockPostingService implements IStockPostingService {
           }).session(session);
           if (!batch) throw new StockPostingError('Batch not found in selected pharmacy', 404);
 
+          if (batch.receiptReversedAt) throw new StockPostingError('This receipt was reversed', 409);
+          if (command.movementType === 'REVERSAL') {
+            if (ownsSession || command.referenceType !== 'STOCK_MOVEMENT' ||
+                command.idempotencyKey !== 'grn-reversal:' + command.referenceId ||
+                command.quantityDelta !== -batch.currentQuantity || !command.reason?.trim()) {
+              throw new StockPostingError('A linked full reversal transaction is required', 409);
+            }
+            const receipt = await StockMovement.exists({
+              _id: command.referenceId, pharmacyId: batch.pharmacyId, medicineId: batch.medicineId,
+              batchId: batch._id, movementType: 'GRN_RECEIPT', quantityDelta: -command.quantityDelta,
+              referenceType: 'GRN_ITEM', referenceId: batch.grnItemId
+            }).session(session);
+            const item = await GrnItem.findOne({ _id: batch.grnItemId, pharmacyId: batch.pharmacyId,
+              batchId: batch._id }).session(session);
+            if (!receipt || !item || !await Grn.exists({ _id: item.grnId, pharmacyId: batch.pharmacyId,
+              status: 'REVERSED', reversedBy: command.performedById }).session(session)) {
+              throw new StockPostingError('Reversal does not match its original receipt', 409);
+            }
+          }
           const before = batch.currentQuantity;
           const after = calculateNewQuantity(before, command.quantityDelta);
 
@@ -88,11 +111,16 @@ export class CentralStockPostingService implements IStockPostingService {
               throw new StockPostingError('GRN item is missing, mismatched, or quantity is incorrect', 409);
             }
             const grn = await Grn.findOne({ _id: item.grnId, pharmacyId: command.pharmacyId }).session(session);
-            if (!grn || !['PENDING_VERIFICATION', 'CONFIRMED'].includes(grn.status) ||
-                !grn.verifiedBy || (grn.createdBy && str(grn.verifiedBy) === str(grn.createdBy))) {
-              throw new StockPostingError('GRN requires an independent verifier before stock posting', 409);
+            // M3 claims CONFIRMED before posting and sets inventoryPosted after the last line.
+            if (!grn || grn.status !== 'CONFIRMED' || !grn.verifiedBy || !grn.createdBy ||
+                !grn.confirmedAt || !grn.confirmedBy || str(grn.confirmedBy) !== str(grn.verifiedBy) ||
+                str(grn.verifiedBy) === str(grn.createdBy) || str(grn.verifiedBy) !== command.performedById) {
+              throw new StockPostingError('GRN must be confirmed by an independent verifier before stock posting', 409);
             }
-            if (before !== 0) throw new StockPostingError('GRN item stock already received or batch is not empty', 409);
+            // A sale can restore a zero balance. It must never reopen the original receipt.
+            if (grn.inventoryPosted || before !== 0 || batch.initialQuantity !== 0) {
+              throw new StockPostingError('GRN item stock already received or batch is not empty', 409);
+            }
           }
 
           if (command.movementType === 'ADJUSTMENT') {
@@ -125,12 +153,14 @@ export class CentralStockPostingService implements IStockPostingService {
 
           const updated = await Batch.findOneAndUpdate(
             { _id: batch._id, pharmacyId: command.pharmacyId, medicineId: command.medicineId, currentQuantity: before },
-            { $inc: { currentQuantity: command.quantityDelta, ...(command.movementType === 'GRN_RECEIPT' ? { initialQuantity: command.quantityDelta } : {}) }, $set: { batchStatus: nextStatus } },
-            { new: true, runValidators: true, session }
+            { $inc: { currentQuantity: command.quantityDelta, ...(command.movementType === 'GRN_RECEIPT' ? { initialQuantity: command.quantityDelta } : {}) }, $set: {
+              batchStatus: nextStatus, ...(command.movementType === 'REVERSAL' ? { receiptReversedAt: new Date() } : {})
+            } },
+            { returnDocument: 'after', runValidators: true, session }
           );
           if (!updated) throw new StockPostingError('Concurrent stock update; retry operation', 409);
 
-          const [movement] = await StockMovement.create([{ 
+          const [movement] = await StockMovement.create([{
             pharmacyId: command.pharmacyId, medicineId: command.medicineId,
             batchId: command.batchId, performedBy: command.performedById,
             movementType: command.movementType, quantityDelta: command.quantityDelta,
@@ -147,7 +177,8 @@ export class CentralStockPostingService implements IStockPostingService {
             );
             if (adjustmentUpdate.modifiedCount !== 1) throw new StockPostingError('Adjustment was already posted', 409);
           }
-     
+
+          // A failure here must also abort the batch, ledger and enclosing GRN or sale.
           await refreshPublicAvailabilitySnapshot(
             command.pharmacyId,
             command.medicineId,
@@ -162,9 +193,9 @@ export class CentralStockPostingService implements IStockPostingService {
         };
         return ownsSession ? await session.withTransaction(execute) : await execute();
       } catch (error) {
-        if (isDuplicateKey(error)) {
+        if (ownsSession && isDuplicateKey(error)) {
           const existing = await StockMovement.findOne(lookup).session(session);
-          if (existing) return replay(existing);
+          if (existing) return await replay(existing);
         }
         throw error;
       }

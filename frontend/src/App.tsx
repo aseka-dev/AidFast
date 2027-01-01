@@ -39,6 +39,7 @@ import {
   ExpiryStockAlerts,
   CommunityDemandPage,
   SafetyNoticesPage,
+  AddSafetyNoticePage,
   CommunityRequestsPage,
   ReportsPage,
 } from "./pharmacy";
@@ -62,10 +63,12 @@ export const App: React.FC = () => {
               <Route path="/find-medicines" element={<FindMedicine />} />
               <Route path="/pharmacies" element={<Pharmacies />} />
               <Route path="/pharmacies/:id" element={<ViewPharmacy />} />
+
               <Route
-  path="/medicines/:id/availability"
-  element={<ViewAvailability />}
-/>
+                path="/medicines/:id/availability"
+                element={<ViewAvailability />}
+              />
+
               <Route path="/how-it-works" element={<HowItWorks />} />
               <Route path="/about-us" element={<AboutUs />} />
               <Route path="/request-medicine" element={<RequestMedicine />} />
@@ -83,7 +86,10 @@ export const App: React.FC = () => {
             <>
               {/* When in dedicated pharmacy deployment mode, root path redirects to dashboard */}
               {appMode === "pharmacy" && (
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route
+                  path="/"
+                  element={<Navigate to="/dashboard" replace />}
+                />
               )}
 
               {/* Dedicated Staff Login */}
@@ -109,6 +115,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="inventory"
                   element={
@@ -127,6 +134,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="purchasing/distributors"
                   element={
@@ -135,6 +143,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="purchasing/verification"
                   element={
@@ -143,6 +152,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="purchasing/new-grn"
                   element={
@@ -151,6 +161,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="purchasing/grns/:grnId"
                   element={
@@ -159,6 +170,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="purchasing/grns/:grnId/edit"
                   element={
@@ -177,6 +189,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="sales"
                   element={
@@ -185,6 +198,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="returns"
                   element={
@@ -203,6 +217,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="expiry-stock-alerts"
                   element={
@@ -211,6 +226,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="community-requests"
                   element={
@@ -219,6 +235,7 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="community-demand"
                   element={
@@ -226,7 +243,10 @@ export const App: React.FC = () => {
                       <CommunityDemandPage />
                     </ProtectedRoute>
                   }
-                />                <Route
+                />
+
+                {/* M5: Safety Notices */}
+                <Route
                   path="safety-notices"
                   element={
                     <ProtectedRoute requiredPermission="safety:read">
@@ -234,6 +254,17 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
+                {/* M5: Add Safety Notice */}
+                <Route
+                  path="safety-notices/new"
+                  element={
+                    <ProtectedRoute requiredPermission="safety:create">
+                      <AddSafetyNoticePage />
+                    </ProtectedRoute>
+                  }
+                />
+
                 <Route
                   path="reports"
                   element={
@@ -265,7 +296,3 @@ export const App: React.FC = () => {
 };
 
 export default App;
-
-
-
-

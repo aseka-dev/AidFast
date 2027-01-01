@@ -15,14 +15,20 @@ const medicineName = (batch: BatchSummary) =>
     : batch.medicineId.medicineName ?? "Medicine";
 
 const batchRecord = (
-  value: string | BatchSummary
+  value: string | BatchSummary | null
 ): BatchSummary | undefined =>
-  typeof value === "string" ? undefined : value;
+  typeof value === "string" ? undefined : value ?? undefined;
 
-const userId = (value: string | { _id: string }) =>
-  typeof value === "string" ? value : value._id;
+const userId = (value: StockAdjustmentRecord["createdBy"]) =>
+  typeof value === "string" ? value : value?._id;
 
 export default function InventoryPage() {
+  const { currentPharmacy, token } = useAuth();
+  if (!currentPharmacy || !token) return <p className="p-6">Select a pharmacy to view inventory.</p>;
+  return <Adjustments key={currentPharmacy.pharmacyId} />;
+}
+
+function Adjustments() {
   const auth = useAuth();
   const pharmacyId = auth.currentPharmacy?.pharmacyId;
   const [batches, setBatches] = useState<BatchSummary[]>([]);
@@ -88,7 +94,7 @@ export default function InventoryPage() {
   const canAdjust = auth.hasPermission("inventory:adjust");
   const selectedBatch = batches.find((batch) => batch._id === batchId);
 
-  const submitRequest = async () => {
+  const saveDraft = async () => {
     if (!pharmacyId || !auth.token) {
       setError("Please sign in and select a pharmacy");
       return;
@@ -112,13 +118,13 @@ export default function InventoryPage() {
         quantityDelta: delta,
         reason: reason.trim()
       });
-      setMessage(`${adjustment.adjustmentNumber} submitted for independent review`);
+      setMessage(`${adjustment.adjustmentNumber} saved as a draft. Submit it in the review table below.`);
       setBatchId("");
       setQuantityDelta("");
       setReason("");
       await reloadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to submit adjustment");
+      setError(err instanceof Error ? err.message : "Unable to save adjustment");
     } finally {
       setSaving(false);
     }
@@ -126,7 +132,7 @@ export default function InventoryPage() {
 
   const review = async (
     record: StockAdjustmentRecord,
-    decision: "approve" | "reject"
+    decision: "submit" | "approve" | "reject" | "post"
   ) => {
     if (!pharmacyId || !auth.token) return;
     if (
@@ -141,7 +147,7 @@ export default function InventoryPage() {
       ? batch.currentQuantity + record.quantityDelta
       : undefined;
     if (
-      decision === "approve" &&
+      (decision === "approve" || decision === "post") &&
       resultingQuantity !== undefined &&
       resultingQuantity < 0
     ) {
@@ -149,9 +155,9 @@ export default function InventoryPage() {
       return;
     }
     if (
-      decision === "approve" &&
+      decision === "post" &&
       !window.confirm(
-        `Approve ${record.adjustmentNumber} and post ${record.quantityDelta > 0 ? "+" : ""}${record.quantityDelta} units?`
+        `Post ${record.quantityDelta > 0 ? "+" : ""}${record.quantityDelta} units for ${record.adjustmentNumber} to the stock ledger?`
       )
     ) {
       return;
@@ -167,11 +173,13 @@ export default function InventoryPage() {
         decision,
         rejectionReason.trim()
       );
-      setMessage(
-        decision === "approve"
-          ? `${record.adjustmentNumber} approved and posted`
-          : `${record.adjustmentNumber} rejected`
-      );
+      const messages = {
+        submit: "submitted for independent review.",
+        approve: "approved. Use Post to stock to change the batch balance.",
+        reject: "rejected. Stock is unchanged.",
+        post: "posted to the stock ledger."
+      };
+      setMessage(`${record.adjustmentNumber} ${messages[decision]}`);
       setRejectionReason("");
       await reloadData();
     } catch (err) {
@@ -187,7 +195,7 @@ export default function InventoryPage() {
         <h1 className="text-2xl font-bold text-emerald-900">Stock Adjustments</h1>
         <p className="mt-1 text-sm text-gray-500">
           Request a batch quantity correction and have a different authorized
-          user review it. Approved adjustments are posted to the stock ledger.
+          user review it. Stock changes only after an approved adjustment is posted.
         </p>
       </div>
 
@@ -261,7 +269,7 @@ export default function InventoryPage() {
               Number.isSafeInteger(Number(quantityDelta)) &&
               Number(quantityDelta) !== 0 && (
                 <span>
-                  {" · "}After approval:{" "}
+                  {" · "}After posting:{" "}
                   {selectedBatch.currentQuantity + Number(quantityDelta)}
                 </span>
               )}
@@ -281,11 +289,11 @@ export default function InventoryPage() {
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => void submitRequest()}
+            onClick={() => void saveDraft()}
             disabled={!canAdjust || saving}
             className="rounded-lg bg-emerald-700 px-6 py-3 text-white disabled:opacity-50"
           >
-            {saving ? "Submitting..." : "Submit for review"}
+            {saving ? "Saving..." : "Save draft"}
           </button>
         </div>
       </section>
@@ -293,6 +301,8 @@ export default function InventoryPage() {
       <section className="rounded-xl border bg-white p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Adjustment History & Review</h2>
+          <button type="button" onClick={() => void reloadData()} disabled={loading || Boolean(reviewingId)}
+            className="rounded border px-3 py-2 text-sm text-emerald-800">Refresh adjustments</button>
           {canAdjust && (
             <input
               value={rejectionReason}
@@ -341,7 +351,11 @@ export default function InventoryPage() {
                       <td className="p-3">{record.reason}</td>
                       <td className="p-3">{record.approvalStatus}</td>
                       <td className="space-y-2 p-3">
-                        {record.approvalStatus === "PENDING" && canAdjust ? (
+                        {record.approvalStatus === "DRAFT" && isCreator && canAdjust ? (
+                          <button type="button" disabled={Boolean(reviewingId)}
+                            className="rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50"
+                            onClick={() => void review(record, "submit")}>Submit for review</button>
+                        ) : record.approvalStatus === "PENDING" && canAdjust ? (
                           isCreator ? (
                             <span className="text-gray-500">
                               Awaiting a different reviewer
@@ -369,10 +383,14 @@ export default function InventoryPage() {
                               </button>
                             </div>
                           )
-                        ) : record.rejectionReason ? (
-                          <span className="text-red-700">{record.rejectionReason}</span>
-                        ) : record.approvalStatus === "APPROVED" ? (
+                        ) : record.approvalStatus === "REJECTED" ? (
+                          <span className="text-red-700">{record.reviewComment ?? record.rejectionReason}</span>
+                        ) : record.postedMovementId ? (
                           "Posted to stock ledger"
+                        ) : record.approvalStatus === "APPROVED" && canAdjust ? (
+                          <button type="button" disabled={Boolean(reviewingId)}
+                            className="rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50"
+                            onClick={() => void review(record, "post")}>Post to stock</button>
                         ) : (
                           "—"
                         )}

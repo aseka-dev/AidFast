@@ -10,7 +10,9 @@
     "seed:admin": "node dist/scripts/seedAdmin.js",
     "seed:admin:dev": "ts-node-dev --transpile-only src/scripts/seedAdmin.ts",
     "seed:staging": "node dist/scripts/seedStagingDemo.js",
-    "test": "npm run build && node --test dist/tests/*.test.js"
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "test:day10": "npm run build && node scripts/run-stock-integration-tests.cjs",
+    "test:day11": "npm run build && node scripts/run-stock-integration-tests.cjs --day11"
   },
   "keywords": [],
   "author": "",
@@ -32,6 +34,7 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.6",
+    "mongodb-memory-server-core": "10.4.3",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3"
   }

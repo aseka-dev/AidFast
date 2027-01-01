@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import Snapshot from '../models/PublicAvailabilitySnapshot';
 import Batch from '../models/Batch';
 import StockMovement from '../models/StockMovement';
 import Grn from '../models/Grn';
@@ -27,9 +28,10 @@ test('Central stock posting: actual MongoDB transactions and tenancy', { skip: !
   const grnId = new mongoose.Types.ObjectId();
   const grnItemId = new mongoose.Types.ObjectId();
   const testRun = new mongoose.Types.ObjectId().toString();
-  const expires = new Date('2030-12-31T00:00:00.000Z');
+  const expires = new Date('2099-12-31T00:00:00.000Z');
 
   try {
+    await Snapshot.init();
     await StockMovement.init();
     await Batch.init();
     await Grn.create({
@@ -57,6 +59,11 @@ test('Central stock posting: actual MongoDB transactions and tenancy', { skip: !
       referenceType: 'GRN_ITEM', referenceId: grnItemId.toString(),
       idempotencyKey: `qa:${testRun}:receipt`
     };
+    await assert.rejects(stockPostingService.post(receipt), /must be confirmed/);
+    assert.equal(await StockMovement.countDocuments({ batchId }), 0);
+    await Grn.updateOne({ _id: grnId }, {
+      $set: { status: 'CONFIRMED', confirmedBy: verifiedBy, confirmedAt: new Date() }
+    });
     const received = await stockPostingService.post(receipt);
     assert.equal(received.applied, true);
     assert.equal(received.quantityAfter, 10);
@@ -64,6 +71,9 @@ test('Central stock posting: actual MongoDB transactions and tenancy', { skip: !
     const retry = await stockPostingService.post(receipt);
     assert.equal(retry.applied, false);
     assert.equal(retry.quantityAfter, 10);
+    const snapshot = await Snapshot.findOne({ pharmacyId: p1, medicineId }).orFail();
+    assert.equal(snapshot.isPubliclyVisible, false, 'Unlinked products must stay private');
+    assert.equal(snapshot.sourceVersion, 1, 'Replay must not refresh twice');
     await assert.rejects(stockPostingService.post({ ...receipt, quantityDelta: 11 }), /Idempotency key reused/);
 
     const sale: StockPostingCommand = {
@@ -97,6 +107,7 @@ test('Central stock posting: actual MongoDB transactions and tenancy', { skip: !
     assert.equal(ledger.length, 2, 'receipt and sale exactly once each');
     assert.deepEqual(ledger.map(m => m.quantityDelta).sort((a, b) => a - b), [-4, 10]);
   } finally {
+    await Snapshot.collection.deleteMany({ pharmacyId: p1, medicineId });
     await StockMovement.collection.deleteMany({ batchId });
     await Batch.collection.deleteMany({ _id: batchId });
     await GrnItem.collection.deleteMany({ _id: grnItemId });
