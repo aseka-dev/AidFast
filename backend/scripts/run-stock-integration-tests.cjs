@@ -21,19 +21,16 @@ async function main() {
     const suites = ['Adjustments.integration.test.js', 'stockPosting.integration.test.js'];
     const all = process.argv.includes('--m2');
     const day12 = all || process.argv.includes('--day12');
-    if (process.argv.includes('--day11')) {
-      env.AIDFAST_DAY11_LOCAL_PORT = target.port;
-    }
+    if (process.argv.includes('--day11')) env.AIDFAST_DAY11_LOCAL_PORT = target.port;
     if (day12) {
       env.AIDFAST_DAY12_LOCAL_PORT = target.port;
-      suites.push('stockAdjustmentService.test.js');
+      suites.push('day12Adjustments.integration.test.js', 'stockAdjustmentService.test.js');
     }
     if (all) {
-      env.AIDFAST_DAY9_LOCAL_PORT = target.port;
       env.AIDFAST_M2_LOCAL_PORT = target.port;
       suites.push('EligibleStock.test.js', 'StockSchemas.test.js',
-        'stockPostingRules.test.js', 'stockCalculations.test.js',
-        'inventoryReconciliation.integration.test.js');
+        'stockPostingRules.test.js', 'stockCalculations.test.js', 'day8Rules.test.js',
+        'inventoryReconciliation.integration.test.js', 'finalInventory.integration.test.js');
     }
     const files = suites.map(file => path.join(__dirname, '../dist/tests', file));
     process.exitCode = await new Promise((resolve, reject) => {
