@@ -4,7 +4,9 @@ import {
     createSafetyNotice,
     listSafetyNotices,
     rejectSafetyNotice,
-    verifySafetyNotice
+    verifySafetyNotice,
+    listSafetyMatches,
+    runSafetyMatching
 } from '../controllers/safetyController';
 import { authenticate, requireSelectedPharmacy } from "../middleware/authMiddleware";
 import requirePermission from "../middleware/permissionMiddleware";
@@ -52,5 +54,23 @@ router.post(
     requirePermission('safety:action'),
     applySafetyAction
 );
+// List safety matches for a pharmacy
+router.get(
+    '/pharmacies/:pharmacyId/safety-matches',
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    requirePermission('safety:read'),
+    listSafetyMatches
+);
 
+// Run safety matching for a notice
+router.post(
+    '/pharmacies/:pharmacyId/safety-notices/:noticeId/match',
+    authenticate,
+    requireSelectedPharmacy,
+    matchPharmacyParam,
+    requirePermission('safety:action'),
+    runSafetyMatching
+);
 export default router;
