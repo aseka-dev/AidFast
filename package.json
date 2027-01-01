@@ -1,8 +1,15 @@
+
 {
-  "dependencies": {
-    "express": "^5.3.0",
-    "mongoose": "^9.11.4",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  }
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "AidFast Backend API",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "tsc",
+    "test": "npm run build && node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
 }
