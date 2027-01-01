@@ -141,6 +141,13 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       allowedRoles: ['ADMIN', 'PHARMACIST', 'STAFF', 'VERIFIER']
     },
     {
+      title: 'Community Requests',
+      path: '/dashboard/community-requests',
+      icon: CommunityDemandIcon,
+      owner: 'M6',
+      allowedRoles: ['ADMIN', 'PHARMACIST', 'STAFF', 'VERIFIER']
+    },
+    {
       title: 'Safety Notices',
       path: '/dashboard/safety-notices',
       icon: SafetyNoticesIcon,
@@ -289,3 +296,4 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
 };
 
 export default DashboardSidebar;
+
