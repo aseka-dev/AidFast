@@ -6,6 +6,8 @@ import { StockPostingError } from "../services/stockPostingRules";
 import {
   confirmReturnService,
   createReturnService,
+  disposeDamagedStockService,
+  getDamagedStockService,
   getReturnByIdService,
   getReturnsService,
   ReturnWorkflowError,
@@ -126,6 +128,52 @@ export const getReturns = async (
     res.status(200).json({ success: true, data: records });
   } catch (error) {
     sendFailure(res, error, "Unable to retrieve returns");
+  }
+};
+
+export const getDamagedStock = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const pharmacyId = getPharmacy(req, res);
+  if (!pharmacyId) return;
+  try {
+    const records = await getDamagedStockService(pharmacyId);
+    res.status(200).json({ success: true, data: records });
+  } catch (error) {
+    sendFailure(res, error, "Unable to retrieve damaged returns");
+  }
+};
+
+export const disposeDamagedStock = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  const pharmacyId = getPharmacy(req, res);
+  if (!pharmacyId) return;
+  try {
+    const record = await disposeDamagedStockService({
+      damagedStockId: String(req.params.id ?? ""),
+      pharmacyId,
+      disposedBy: req.user!.userId,
+      reason: req.body?.reason
+    });
+    await auditLogger({
+      userId: req.user!.userId,
+      pharmacyId,
+      action: "DAMAGED_STOCK_DISPOSED",
+      entity: "DamagedStock",
+      entityId: String(record._id),
+      description: `Disposed ${record.quantity} damaged returned item(s): ${record.disposalReason}`,
+      ipAddress: req.ip
+    });
+    res.status(200).json({
+      success: true,
+      message: "Damaged returned stock marked as disposed",
+      data: record
+    });
+  } catch (error) {
+    sendFailure(res, error, "Unable to dispose damaged returned stock");
   }
 };
 

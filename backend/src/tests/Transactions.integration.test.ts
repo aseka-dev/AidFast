@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import AuditLog from '../models/AuditLog';
 import Batch from '../models/Batch';
+import DamagedStock from '../models/DamagedStock';
 import GrnItem from '../models/GrnItem';
 import Sale from '../models/Sale';
 import SaleItemAllocation from '../models/SaleItemAllocation';
@@ -223,6 +224,96 @@ test('Trello 36 | M2 atomic posting, concurrent checkout and safety refresh', {
       balance.saleableQuantity, dashboard.totalStockQuantity], [5, 5, 5, 5, 5]);
     assert.deepEqual(batch.movements.map((m: { quantityDelta: number }) => m.quantityDelta), [-4, 2, -5, 12]);
     await f.availability('LOW_AVAILABILITY');
+  });
+
+  await t.test('Damaged customer returns are disposed once without changing batch stock', async () => {
+    const f = await fixture();
+    const other = await fixture();
+    const lot = await f.receive('DAMAGED-RETURN', 8);
+    const salePath = await f.sale(2);
+    await f.api(salePath + '/complete', 'POST', {});
+    const allocation = await SaleItemAllocation.findOne({
+      pharmacyId: f.key.pharmacyId,
+      batchId: lot._id
+    }).orFail();
+    const customer = await f.api('/returns', 'POST', {
+      returnType: 'CUSTOMER_RETURN',
+      reason: 'Damaged package returned',
+      saleId: salePath.split('/').pop(),
+      items: [{
+        saleItemAllocationId: allocation._id,
+        quantity: 1,
+        disposition: 'DAMAGED'
+      }]
+    }, 201);
+    const itemId = String(customer.items[0]._id);
+    const reviewer = await f.member('PHARMACIST');
+    await f.api('/returns/' + customer._id + '/confirm', 'POST', {
+      decision: 'APPROVE',
+      dispositions: { [itemId]: 'DAMAGED' }
+    }, 200, reviewer.token);
+
+    const damaged = await DamagedStock.findOne({
+      pharmacyId: f.key.pharmacyId,
+      returnItemId: itemId
+    }).orFail();
+    assert.equal(damaged.status, 'recorded');
+    assert.equal(damaged.source, 'customer_return');
+    assert.equal(damaged.quantity, 1);
+    assert.equal(damaged.disposalDate, undefined);
+    assert.equal(await DamagedStock.countDocuments({
+      pharmacyId: f.key.pharmacyId,
+      source: 'customer_return'
+    }), 1);
+    assert.equal((await f.api('/returns/damaged-stock')).length, 1);
+    assert.deepEqual(await other.api('/returns/damaged-stock'), []);
+
+    const disposalPath = '/returns/damaged-stock/' + damaged._id + '/dispose';
+    await f.api(disposalPath, 'POST', { reason: ' ' }, 400, reviewer.token);
+    const staff = await f.member('STAFF');
+    await f.api(disposalPath, 'POST', {
+      reason: 'Discarded in controlled waste process'
+    }, 403, staff.token);
+    const outcomes = await Promise.all([
+      fetch(url + f.base + disposalPath, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + reviewer.token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          reason: 'Discarded in controlled waste process'
+        }),
+        signal: AbortSignal.timeout(12000)
+      }),
+      fetch(url + f.base + disposalPath, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + reviewer.token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          reason: 'Discarded in controlled waste process'
+        }),
+        signal: AbortSignal.timeout(12000)
+      })
+    ]);
+    assert.deepEqual(outcomes.map(result => result.status).sort(), [200, 409]);
+    await Promise.all(outcomes.map(result => result.text()));
+
+    const disposed = await DamagedStock.findById(damaged._id).orFail();
+    assert.equal(disposed.status, 'disposed');
+    assert.equal(disposed.disposedBy?.toString(), reviewer.id);
+    assert.equal(disposed.disposalReason, 'Discarded in controlled waste process');
+    assert.ok(disposed.disposalDate);
+    assert.equal((await f.api('/batches/' + lot._id)).currentQuantity, 6);
+    assert.deepEqual((await f.ledger()).map(row => row.quantityDelta), [8, -2]);
+    assert.equal(await AuditLog.countDocuments({
+      pharmacyId: f.key.pharmacyId,
+      action: 'DAMAGED_STOCK_DISPOSED',
+      entityId: String(damaged._id)
+    }), 1);
+    await f.availability('AVAILABLE');
   });
 
   const reversal = { reason: 'Correct synthetic receipt error' };

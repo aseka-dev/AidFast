@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import useAuth from "../../shared/context/useAuth";
 import {
   createReturn,
+  disposeDamagedReturn,
+  getDamagedReturns,
   getConfirmedGrns,
   getReturns,
+  type DamagedReturnRecord,
   reviewReturn,
   type ConfirmedGrn,
   type ReturnDisposition,
@@ -32,6 +35,7 @@ export default function ReturnsPage() {
   const [sales, setSales] = useState<SaleRecord[]>([]);
   const [grns, setGrns] = useState<ConfirmedGrn[]>([]);
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  const [damagedReturns, setDamagedReturns] = useState<DamagedReturnRecord[]>([]);
   const [saleId, setSaleId] = useState("");
   const [allocationId, setAllocationId] = useState("");
   const [grnId, setGrnId] = useState("");
@@ -43,6 +47,7 @@ export default function ReturnsPage() {
   const [reviewDispositions, setReviewDispositions] =
     useState<Record<string, ReturnDisposition>>({});
   const [rejectionReason, setRejectionReason] = useState("");
+  const [disposalReason, setDisposalReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [reviewingId, setReviewingId] = useState("");
@@ -53,12 +58,14 @@ export default function ReturnsPage() {
     if (!pharmacyId || !auth.token) {
       throw new Error("Please sign in and select a pharmacy");
     }
-    const [saleRecords, returnRecords, confirmedGrns] = await Promise.all([
-      getSaleHistory(pharmacyId, auth.token),
-      getReturns(pharmacyId, auth.token),
-      getConfirmedGrns(pharmacyId, auth.token)
-    ]);
-    return { saleRecords, returnRecords, confirmedGrns };
+    const [saleRecords, returnRecords, confirmedGrns, damagedReturnRecords] =
+      await Promise.all([
+        getSaleHistory(pharmacyId, auth.token),
+        getReturns(pharmacyId, auth.token),
+        getConfirmedGrns(pharmacyId, auth.token),
+        getDamagedReturns(pharmacyId, auth.token)
+      ]);
+    return { saleRecords, returnRecords, confirmedGrns, damagedReturnRecords };
   }, [auth.token, pharmacyId]);
 
   const loadData = useCallback(async () => {
@@ -69,6 +76,7 @@ export default function ReturnsPage() {
       setSales(data.saleRecords);
       setReturns(data.returnRecords);
       setGrns(data.confirmedGrns);
+      setDamagedReturns(data.damagedReturnRecords);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load returns data");
     } finally {
@@ -84,6 +92,7 @@ export default function ReturnsPage() {
         setSales(data.saleRecords);
         setReturns(data.returnRecords);
         setGrns(data.confirmedGrns);
+        setDamagedReturns(data.damagedReturnRecords);
       })
       .catch((err: unknown) => {
         if (active) {
@@ -226,6 +235,33 @@ export default function ReturnsPage() {
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to review return");
+    } finally {
+      setReviewingId("");
+    }
+  };
+
+  const handleDispose = async (record: DamagedReturnRecord) => {
+    if (!pharmacyId || !auth.token) return;
+    if (disposalReason.trim().length < 3 || disposalReason.trim().length > 500) {
+      setError("Enter a disposal reason between 3 and 500 characters");
+      return;
+    }
+
+    setReviewingId(record._id);
+    setError("");
+    setMessage("");
+    try {
+      await disposeDamagedReturn(
+        pharmacyId,
+        auth.token,
+        record._id,
+        disposalReason.trim()
+      );
+      setMessage("Damaged returned item marked as disposed");
+      setDisposalReason("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to dispose damaged return");
     } finally {
       setReviewingId("");
     }
@@ -519,6 +555,89 @@ export default function ReturnsPage() {
                         <p className="text-xs text-red-700">
                           {record.rejectionReason}
                         </p>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-4 rounded-xl border bg-white p-6">
+        <div>
+          <h2 className="text-lg font-semibold">Damaged Returns for Disposal</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Disposing a customer return records its physical disposal only; it
+            does not change the source batch balance because the returned item
+            was never restocked.
+          </p>
+        </div>
+        {canReview && (
+          <label className="block text-sm">
+            Disposal reason
+            <input
+              value={disposalReason}
+              onChange={(event) => setDisposalReason(event.target.value)}
+              maxLength={500}
+              minLength={3}
+              className="mt-2 w-full rounded-lg border p-3"
+            />
+          </label>
+        )}
+        {damagedReturns.length === 0 ? (
+          <p className="py-4 text-center text-sm text-gray-500">
+            No damaged customer returns recorded.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-emerald-50 text-emerald-900">
+                <tr>
+                  <th className="p-3">Medicine</th>
+                  <th className="p-3">Batch</th>
+                  <th className="p-3">Quantity</th>
+                  <th className="p-3">Recorded</th>
+                  <th className="p-3">Disposal status</th>
+                  <th className="p-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {damagedReturns.map((record) => (
+                  <tr key={record._id} className="border-b">
+                    <td className="p-3">{medicineName(record.medicineId)}</td>
+                    <td className="p-3">
+                      {typeof record.batchId === "string"
+                        ? record.batchId.slice(-6)
+                        : record.batchId.batchNumber ?? record.batchId._id.slice(-6)}
+                    </td>
+                    <td className="p-3">{record.quantity}</td>
+                    <td className="p-3">
+                      {new Date(record.recordedDate).toLocaleDateString()}
+                    </td>
+                    <td className="p-3">
+                      {record.status}
+                      {record.disposalDate &&
+                        ` · ${new Date(record.disposalDate).toLocaleDateString()}`}
+                    </td>
+                    <td className="p-3">
+                      {record.status === "recorded" && canReview ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDispose(record)}
+                          disabled={
+                            Boolean(reviewingId) ||
+                            disposalReason.trim().length < 3
+                          }
+                          className="rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50"
+                        >
+                          {reviewingId === record._id ? "Saving..." : "Mark disposed"}
+                        </button>
+                      ) : record.disposalReason ? (
+                        <span>{record.disposalReason}</span>
+                      ) : (
+                        "—"
                       )}
                     </td>
                   </tr>
