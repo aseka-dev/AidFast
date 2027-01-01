@@ -70,7 +70,7 @@ export default function SafetyNoticesPage({
         }
     }, []);
 
-    useEffect(() => {
+       useEffect(() => {
         const timer = window.setTimeout(() => {
             void loadNotices();
         }, 0);

@@ -78,12 +78,12 @@ export default function ExpiryStockAlerts() {
   }, []);
 
   useEffect(() => {
-  const timer = window.setTimeout(() => {
-    void loadAlerts();
-  }, 0);
+    const timer = window.setTimeout(() => {
+      void loadAlerts();
+    }, 0);
 
-  return () => window.clearTimeout(timer);
-}, [loadAlerts]);
+    return () => window.clearTimeout(timer);
+  }, [loadAlerts]);
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((alert) => {
