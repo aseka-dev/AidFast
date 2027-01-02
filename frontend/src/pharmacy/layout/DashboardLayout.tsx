@@ -10,19 +10,19 @@ export const DashboardLayout: React.FC = () => {
   const navigate = useNavigate();
 
   const getInitials = (name?: string) => {
-    if (!name) return 'SA';
+    if (!name) return 'U';
     const parts = name.trim().split(' ');
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return name.slice(0, 2).toUpperCase();
   };
 
   const currentUser = {
-    name: user?.fullName || 'Samira Ahmed',
-    role: currentPharmacy?.role || user?.role || 'Pharmacy Manager',
+    name: user?.fullName || '',
+    role: currentPharmacy?.role || user?.role || '',
     initials: getInitials(user?.fullName)
   };
 
-  const currentPharmacyName = currentPharmacy?.pharmacyName || 'Greenway Community Pharmacy';
+  const currentPharmacyName = currentPharmacy?.pharmacyName || '';
 
   const handleSignOut = () => {
     logout();
