@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../shared/context/useAuth';
 import {
   getAlerts,
@@ -55,8 +55,9 @@ function badgeStyle(value: string) {
 export default function ExpiryStockAlerts() {
   const { currentPharmacy, token, hasPermission } = useAuth();
   const api = useInventoryApi();
+  const pharmacyId = currentPharmacy?.pharmacyId;
   const canUpdateAlerts = hasPermission('alerts:update');
-  const hasPharmacy = Boolean(currentPharmacy?.pharmacyId && token);
+  const hasPharmacy = Boolean(pharmacyId && token);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [summary, setSummary] = useState<AlertSummary>(emptySummary);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -79,7 +80,7 @@ export default function ExpiryStockAlerts() {
   const [error, setError] = useState('');
 
   const loadData = useCallback(async (targetPage = 1) => {
-    if (!currentPharmacy?.pharmacyId || !token) {
+    if (!pharmacyId || !token) {
       setBatches([]);
       setUrgentBatches([]);
       setAlerts([]);
@@ -120,8 +121,8 @@ export default function ExpiryStockAlerts() {
             listPath('batches', { expiry: 'EXPIRED', limit: '4' }, 1, 4),
             { cache: 'no-store' }
           ),
-          getAlerts(currentPharmacy.pharmacyId),
-          getAlertSummary(currentPharmacy.pharmacyId),
+          getAlerts(pharmacyId),
+          getAlertSummary(pharmacyId),
           countQuery({ expiry: 'EXPIRED' }),
           countQuery({ expiry: 'CRITICAL' }),
           countQuery({ expiry: 'WARNING' }),
@@ -144,7 +145,7 @@ export default function ExpiryStockAlerts() {
     } finally {
       setLoading(false);
     }
-  }, [api, currentPharmacy?.pharmacyId, expiryFilter, medicineSearch, tab, token]);
+  }, [api, pharmacyId, expiryFilter, medicineSearch, tab, token]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
