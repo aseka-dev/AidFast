@@ -25,7 +25,9 @@ import PharmacySetting from '../models/PharmacySetting';
 import Alert from '../models/Alert';
 import RequestRecipient from '../models/RequestRecipient';
 import MedicineAvailabilityRequest from '../models/MedicineAvailabilityRequest';
+import PharmacyRequestResponse from '../models/PharmacyRequestResponse';
 import PublicAvailabilitySnapshot from '../models/PublicAvailabilitySnapshot';
+import StockMovement from '../models/StockMovement';
 import { encryptPhone } from '../utils/phoneEncryption';
 import { ROLE_PERMISSIONS, PERMISSIONS } from '../config/permissions';
 
@@ -89,6 +91,7 @@ const makeQuery = <T>(value: T) => {
     q.select = () => q;
     q.sort = () => q;
     q.limit = () => q;
+    q.skip = () => q;
     q.lean = () => Promise.resolve(value);
     q.populate = () => q;
     return q;
@@ -175,6 +178,9 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
     t.mock.method(PharmacySetting, 'findOne', () => makeQuery({ lowStockThreshold: 10, expiryAlertMonths: [12, 9, 6] }));
     t.mock.method(Alert, 'countDocuments', () => Promise.resolve(0));
     t.mock.method(PublicAvailabilitySnapshot, 'findOne', () => makeQuery(null));
+    t.mock.method(PharmacyRequestResponse, 'find', () => makeQuery([]));
+    t.mock.method(StockMovement, 'find', () => makeQuery([]));
+    t.mock.method(StockMovement, 'countDocuments', () => Promise.resolve(0));
 
     t.mock.method(RequestRecipient, 'find', (filter: any) => {
         if (String(filter.pharmacyId) === pharmacyA) {
@@ -244,9 +250,9 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
     const expiredToken = jwt.sign({ userId: adminUserId, pharmacyId: pharmacyA }, JWT_TEST_SECRET, { issuer: 'aidfast-api', expiresIn: '-10s' });
     const wrongIssuerToken = jwt.sign({ userId: adminUserId, pharmacyId: pharmacyA }, JWT_TEST_SECRET, { issuer: 'rogue-issuer' });
 
-    // =========================================================================
+    
     // 1. AUTHENTICATION REGRESSION (401 INVALID_TOKEN)
-    // =========================================================================
+    
     await t.test('TC-S4-01: Missing JWT rejected (401) across dashboard, community-requests, and stock-adjustments', async () => {
         for (const p of [
             `/api/v1/pharmacies/${pharmacyA}/dashboard/overview`,
@@ -276,9 +282,8 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
         assert.equal(res.body.code, 'INVALID_TOKEN');
     });
 
-    // =========================================================================
     // 2. DASHBOARD ROUTES TENANT ISOLATION
-    // =========================================================================
+    
     await t.test('TC-S4-05: Unselected JWT rejected on dashboard/overview (400 PHARMACY_SELECTION_REQUIRED)', async () => {
         const res = await request(`/api/v1/pharmacies/${pharmacyA}/dashboard/overview`, 'GET', undefined, unselectedToken);
         assert.equal(res.status, 400);
@@ -297,9 +302,23 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
         assert.equal(res.body.success, true);
     });
 
-    // =========================================================================
+    await t.test('TC-S4-07A: Stock movement feed enforces tenant access and date validation', async () => {
+        const base = `/api/v1/pharmacies/${pharmacyA}/stock-movements`;
+        const anonymous = await request(base, 'GET', undefined, null);
+        assert.equal(anonymous.status, 401);
+        const crossTenant = await request(`/api/v1/pharmacies/${pharmacyB}/stock-movements`, 'GET', undefined, pharmacistToken);
+        assert.equal(crossTenant.status, 403);
+        const invalidDate = await request(`${base}?from=2027-02-30`, 'GET', undefined, staffToken);
+        assert.equal(invalidDate.status, 400);
+        const authorized = await request(`${base}?limit=5&from=2026-01-01`, 'GET', undefined, staffToken);
+        assert.equal(authorized.status, 200);
+        assert.equal(authorized.body.success, true);
+        assert.deepEqual(authorized.body.data, []);
+    });
+
+    
     // 3. INVENTORY STATUS ROUTES DEFENSE-IN-DEPTH (EXPOSES S4-SEC-01)
-    // =========================================================================
+   
     await t.test('TC-S4-08 [S4-SEC-01]: inventoryStatusRoutes mounted directly rejects missing JWT (401)', async () => {
         const res = await request(`/api/v1/pharmacies/${pharmacyA}/inventory/availability/${medicineId}`, 'GET', undefined, null);
         assert.equal(res.status, 401, `Expected 401 from self-protected router, got ${res.status} (${res.body?.code})`);
@@ -322,9 +341,9 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
         assert.equal(res.body.code, 'CROSS_PHARMACY_ACCESS_DENIED');
     });
 
-    // =========================================================================
+    
     // 4. STOCK ADJUSTMENT REGRESSION GUARD (DEF-01)
-    // =========================================================================
+    
     await t.test('TC-S4-11 [DEF-01]: stockAdjustmentRoutes mounted directly rejects unauth (401), unselected (400), and cross-pharmacy (403)', async () => {
         const unauth = await request(`/api/v1/pharmacies/${pharmacyA}/stock-adjustments`, 'GET', undefined, null);
         assert.equal(unauth.status, 401);
@@ -338,13 +357,14 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
         assert.equal(crossTenant.body.code, 'CROSS_PHARMACY_ACCESS_DENIED');
     });
 
-    // =========================================================================
+    
     // 5. COMMUNITY REQUESTS PII & RESPONSE RBAC REGRESSION (S4-SEC-02 / S4-SEC-03)
-    // =========================================================================
+    
     await t.test('TC-S4-12 [S4-SEC-03]: Decrypted requester phone visible to ADMIN/PHARMACIST only; null for STAFF/VERIFIER', async () => {
         const adminRes = await request(`/api/v1/pharmacies/${pharmacyA}/community-requests`, 'GET', undefined, adminToken);
         assert.equal(adminRes.status, 200);
         assert.equal(adminRes.body.requests[0].phone, samplePhone);
+        assert.equal(adminRes.body.requests[0].hasResponded, false);
 
         const pharmRes = await request(`/api/v1/pharmacies/${pharmacyA}/community-requests`, 'GET', undefined, pharmacistToken);
         assert.equal(pharmRes.status, 200);
@@ -380,9 +400,9 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
         assert.equal(unrouted.status, 403);
     });
 
-    // =========================================================================
+    
     // 6. PUBLIC MEDICINE REQUEST & TRACKING ANTI-ENUMERATION
-    // =========================================================================
+    
     await t.test('TC-S4-15: REFERENCE_ONLY submission rejects phone numbers (400)', async () => {
         const res = await request('/api/v1/public/medicine-requests', 'POST', {
             medicineName: 'Paracetamol 500mg',
@@ -425,9 +445,8 @@ test('AidFast Sprint 4 Day 16 — Full Auth, Role, PII & Tenant Security Regress
         assert.equal(res1.body.message, res2.body.message);
     });
 
-    // =========================================================================
     // 7. RBAC PERMISSION CATALOGUE INTEGRITY
-    // =========================================================================
+    
     await t.test('TC-S4-19: ROLE_PERMISSIONS contains valid keys and excludes stale community-requests:read', () => {
         const validKeys = new Set<string>(['*', ...Object.values(PERMISSIONS)]);
         for (const [role, entry] of Object.entries(ROLE_PERMISSIONS)) {
