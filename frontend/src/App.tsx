@@ -34,10 +34,8 @@ import {
   MedicinesPage,
   SalesPage,
   InventoryPage,
-  TransactionsPage,
   ReturnsPage,
   ExpiryStockAlerts,
-  CommunityDemandPage,
   SafetyNoticesPage,
   AddSafetyNoticePage,
   CommunityRequestsPage,
@@ -82,11 +80,13 @@ export const App: React.FC = () => {
           {/* PHARMACY PORTAL */}
           {showPharmacy && (
             <>
-              {/* Redirect root to Pharmacy Login */}
-              <Route
-                path="/"
-                element={<Navigate to="/login" replace />}
-              />
+              {/* In combined mode, the community portal owns the root path. */}
+              {!showCommunity && (
+                <Route
+                  path="/"
+                  element={<Navigate to="/login" replace />}
+                />
+              )}
 
               {/* Pharmacy Staff Login */}
               <Route path="/login" element={<LoginPage />} />
@@ -176,16 +176,7 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* M4: Sales and Transactions */}
-                <Route
-                  path="transactions"
-                  element={
-                    <ProtectedRoute requiredPermission="sales:read">
-                      <TransactionsPage />
-                    </ProtectedRoute>
-                  }
-                />
-
+                {/* M4: Sales and Returns */}
                 <Route
                   path="sales"
                   element={
@@ -229,15 +220,6 @@ export const App: React.FC = () => {
                   element={
                     <ProtectedRoute requiredPermission="requests:read">
                       <CommunityRequestsPage />
-                    </ProtectedRoute>
-                  }
-                />
-
-                <Route
-                  path="community-demand"
-                  element={
-                    <ProtectedRoute requiredPermission="requests:read">
-                      <CommunityDemandPage />
                     </ProtectedRoute>
                   }
                 />
