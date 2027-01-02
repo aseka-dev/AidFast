@@ -43,9 +43,22 @@ export const listCommunityRequests = async (
       deliveryStatus: { $ne: "DECLINED" },
     }).sort({ createdAt: -1 });
 
+    const responses = await PharmacyRequestResponse.find({
+      requestRecipientId: { $in: recipients.map((recipient) => recipient._id) },
+    })
+      .select("requestRecipientId responseStatus respondedAt")
+      .lean();
+    const responseByRecipient = new Map(
+      responses.map((response) => [response.requestRecipientId.toString(), response]),
+    );
     const results = [];
+    const seenRequestIds = new Set<string>();
 
     for (const recipient of recipients) {
+      const requestId = recipient.requestId.toString();
+      if (seenRequestIds.has(requestId)) continue;
+      seenRequestIds.add(requestId);
+
       const medicineRequest = await MedicineAvailabilityRequest.findById(
         recipient.requestId,
       ).select("+phoneEncrypted");
@@ -56,6 +69,8 @@ export const listCommunityRequests = async (
 
       results.push({
         requestId: medicineRequest.id,
+        hasResponded: responseByRecipient.has(recipient._id.toString()),
+        pharmacyResponse: responseByRecipient.get(recipient._id.toString())?.responseStatus,
         medicineName: medicineRequest.medicineName,
         preferredBrandTradeName: medicineRequest.preferredBrandTradeName,
         strength: medicineRequest.strength,
