@@ -281,12 +281,12 @@ export const recomputeAlerts = async (req: AuthRequest, res: Response): Promise<
                                     alertType === 'OUT_OF_STOCK'
                                         ? 'Medicine is out of stock'
                                         : 'Medicine stock is low'
-                                } (available quantity: ${quantity})`,
-                                status: 'OPEN'
+                                } (available quantity: ${quantity})`
                             },
                             $setOnInsert: {
                                 pharmacyId: ids.pharmacyId,
-                                dedupeKey
+                                dedupeKey,
+                                status: 'OPEN'
                             }
                         },
                         upsert: true
@@ -324,13 +324,13 @@ export const recomputeAlerts = async (req: AuthRequest, res: Response): Promise<
                                             ? 'WARNING'
                                             : 'ALERT',
                                 expiryCategory: expiry.category,
-                                message: `Batch ${batch.batchNumber} expiry status: ${expiry.category}`,
-                                status: 'OPEN'
-                            },
-                            $setOnInsert: {
-                                pharmacyId: ids.pharmacyId,
-                                dedupeKey
-                            }
+                               message: `Batch ${batch.batchNumber} expiry status: ${expiry.category}`
+},
+$setOnInsert: {
+    pharmacyId: ids.pharmacyId,
+    dedupeKey,
+    status: 'OPEN'
+}
                         },
                         upsert: true
                     }
