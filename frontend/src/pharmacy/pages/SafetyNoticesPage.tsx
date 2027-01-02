@@ -158,12 +158,18 @@ export default function SafetyNoticesPage({
         }
     }, [pharmacyId, token, canReadMatches]);
 
+    // Load notices after the component mounts.
     useEffect(() => {
-        void loadNotices(true);
+        queueMicrotask(() => {
+            void loadNotices(true);
+        });
     }, [loadNotices]);
 
+    // Load inventory matches after the component mounts.
     useEffect(() => {
-        void loadMatches();
+        queueMicrotask(() => {
+            void loadMatches();
+        });
     }, [loadMatches]);
 
     const matchedNoticeIds = useMemo(
