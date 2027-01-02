@@ -5,7 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 // Shared Auth Provider
 import { AuthProvider } from "./shared";
 
-// Community Portal Domain (Public / Patient Facing - M6)
+// Community Portal Domain (M6)
 import {
   PublicLayout,
   PublicHome,
@@ -19,7 +19,7 @@ import {
   HowItWorks,
 } from "./community";
 
-// Pharmacy Management Portal Domain (B2B Staff & Admin - M1-M5)
+// Pharmacy Management Portal Domain (M1-M5)
 import {
   LoginPage,
   ProtectedRoute,
@@ -44,19 +44,19 @@ import {
   ReportsPage,
 } from "./pharmacy";
 
-// Support environment-based deployment (Vercel) while keeping both accessible in dev
-const appMode = import.meta.env.VITE_APP_MODE;
-const showCommunity = !appMode || appMode === "community" || appMode === "all";
-const showPharmacy = !appMode || appMode === "pharmacy" || appMode === "all";
+// Default to Pharmacy portal during local development
+const appMode = import.meta.env.VITE_APP_MODE || "pharmacy";
+
+const showCommunity = appMode === "community" || appMode === "all";
+const showPharmacy = appMode === "pharmacy" || appMode === "all";
 
 export const App: React.FC = () => {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          {/* ========================================================
-              COMMUNITY PORTAL (Public & Free - No Login Required)
-              ======================================================== */}
+
+          {/* COMMUNITY PORTAL */}
           {showCommunity && (
             <Route element={<PublicLayout />}>
               <Route path="/" element={<PublicHome />} />
@@ -79,23 +79,19 @@ export const App: React.FC = () => {
             </Route>
           )}
 
-          {/* ========================================================
-              PHARMACY PORTAL (Owners & Staff - Authentication Required)
-              ======================================================== */}
+          {/* PHARMACY PORTAL */}
           {showPharmacy && (
             <>
-              {/* When in dedicated pharmacy deployment mode, root path redirects to dashboard */}
-              {appMode === "pharmacy" && (
-                <Route
-                  path="/"
-                  element={<Navigate to="/dashboard" replace />}
-                />
-              )}
+              {/* Redirect root to Pharmacy Login */}
+              <Route
+                path="/"
+                element={<Navigate to="/login" replace />}
+              />
 
-              {/* Dedicated Staff Login */}
+              {/* Pharmacy Staff Login */}
               <Route path="/login" element={<LoginPage />} />
 
-              {/* Protected Management Workspace */}
+              {/* Protected Pharmacy Dashboard */}
               <Route
                 path="/dashboard"
                 element={
@@ -106,7 +102,7 @@ export const App: React.FC = () => {
               >
                 <Route index element={<DashboardOverview />} />
 
-                {/* M2: Medicine Catalog & Inventory */}
+                {/* M2: Medicines and Inventory */}
                 <Route
                   path="medicines"
                   element={
@@ -125,7 +121,7 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* M3: Purchasing & GRN Workflow */}
+                {/* M3: Purchasing and GRN */}
                 <Route
                   path="purchasing"
                   element={
@@ -180,7 +176,7 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* M4: Sales & Transactions */}
+                {/* M4: Sales and Transactions */}
                 <Route
                   path="transactions"
                   element={
@@ -208,7 +204,7 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* M5 / M6: Alerts, Community Demand, Notices & Reports */}
+                {/* M5: Alerts */}
                 <Route
                   path="alerts"
                   element={
@@ -227,6 +223,7 @@ export const App: React.FC = () => {
                   }
                 />
 
+                {/* M5/M6: Community */}
                 <Route
                   path="community-requests"
                   element={
@@ -255,7 +252,6 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* M5: Add Safety Notice */}
                 <Route
                   path="safety-notices/new"
                   element={
@@ -265,6 +261,7 @@ export const App: React.FC = () => {
                   }
                 />
 
+                {/* M5: Reports */}
                 <Route
                   path="reports"
                   element={
@@ -274,7 +271,7 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* M1: Settings & User Management */}
+                {/* M1: Settings */}
                 <Route
                   path="settings"
                   element={
@@ -288,7 +285,11 @@ export const App: React.FC = () => {
           )}
 
           {/* Fallback */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route
+            path="*"
+            element={<Navigate to={showPharmacy ? "/login" : "/"} replace />}
+          />
+
         </Routes>
       </BrowserRouter>
     </AuthProvider>
