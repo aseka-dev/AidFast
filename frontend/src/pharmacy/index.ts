@@ -26,9 +26,9 @@ export {
   PurchasingPage,
   TransactionsPage,
   AlertsPage,
-  CommunityDemandPage,
-  ReportsPage
+  CommunityDemandPage
 } from './pages/ModulePages';
+export { default as ReportsPage } from './pages/ReportsPage';
 
 // M5: Expiry & Stock Alerts
 export { default as ExpiryStockAlerts } from './pages/ExpiryStockAlerts';
