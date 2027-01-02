@@ -21,13 +21,7 @@ export { default as GrnDetailsPage } from './pages/GrnDetailsPage';
 export { default as MedicinesPage } from './pages/MedicinesPage';
 export { default as SalesPage } from './pages/SalesPage';
 export { default as ReturnsPage } from './pages/ReturnsPage';
-export {
-  InventoryPage,
-  PurchasingPage,
-  TransactionsPage,
-  AlertsPage,
-  CommunityDemandPage
-} from './pages/ModulePages';
+export { InventoryPage, PurchasingPage } from './pages/ModulePages';
 export { default as ReportsPage } from './pages/ReportsPage';
 
 // M5: Expiry & Stock Alerts

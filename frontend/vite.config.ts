@@ -5,8 +5,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const appMode = env.VITE_APP_MODE || 'community'
-  if (!['community', 'pharmacy'].includes(appMode)) {
-    throw new Error('VITE_APP_MODE must be community or pharmacy')
+  if (!['community', 'pharmacy', 'all'].includes(appMode)) {
+    throw new Error('VITE_APP_MODE must be community, pharmacy, or all')
   }
   if (process.env.VERCEL && (!env.VITE_APP_MODE || !env.VITE_API_URL)) {
     throw new Error('Vercel builds require VITE_APP_MODE and VITE_API_URL')

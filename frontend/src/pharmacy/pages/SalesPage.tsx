@@ -253,7 +253,7 @@ const SalesPage: React.FC = () => {
         </div>
       )}
 
-      <div className="rounded-xl border bg-white p-6 space-y-5">
+      <div className="rounded-xl border border-gray-200 bg-white p-6 space-y-5">
         <h2 className="text-lg font-semibold">New Sale Draft</h2>
 
         <div className="grid gap-4 md:grid-cols-3">
@@ -262,7 +262,7 @@ const SalesPage: React.FC = () => {
             <select
               value={medicineId}
               onChange={(e) => setMedicineId(e.target.value)}
-              className="w-full rounded-lg border p-3"
+              className="w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
             >
               <option value="">Select medicine</option>
               {medicines.map((medicine) => (
@@ -285,7 +285,7 @@ const SalesPage: React.FC = () => {
               step="1"
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
-              className="w-full rounded-lg border p-3"
+              className="w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
             />
           </div>
 
@@ -297,7 +297,7 @@ const SalesPage: React.FC = () => {
               step="0.01"
               value={unitPrice || ""}
               onChange={(e) => setUnitPrice(Number(e.target.value))}
-              className="w-full rounded-lg border p-3"
+              className="w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
             />
           </div>
         </div>
@@ -320,7 +320,7 @@ const SalesPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="rounded-xl border bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-white p-6">
         <h2 className="text-lg font-semibold mb-4">Sale Items</h2>
 
         <div className="overflow-x-auto">
@@ -336,7 +336,7 @@ const SalesPage: React.FC = () => {
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.id} className="border-b">
+                <tr key={item.id} className="border-b border-gray-200">
                   <td className="p-3">{item.medicineName}</td>
                   <td className="p-3">{item.quantity}</td>
                   <td className="p-3">{item.unitPrice.toFixed(2)}</td>
@@ -381,7 +381,7 @@ const SalesPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-xl border bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-white p-6">
         <h2 className="text-lg font-semibold mb-4">Sale History</h2>
 
         <div className="overflow-x-auto">
@@ -397,7 +397,7 @@ const SalesPage: React.FC = () => {
             </thead>
             <tbody>
               {history.map((sale) => (
-                <tr key={sale._id} className="border-b">
+                <tr key={sale._id} className="border-b border-gray-200">
                   <td className="p-3">{sale.saleNumber}</td>
                   <td className="p-3">{new Date(sale.saleDate || sale.createdAt).toLocaleDateString()}</td>
                   <td className="p-3">{amount(sale.totalAmount)}</td>

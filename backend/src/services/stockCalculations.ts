@@ -23,11 +23,13 @@ export interface DashboardMedicine {
 
 export interface DashboardStockMetrics {
     activeBatches: number;
+    restrictedBatches: number;
     totalStockQuantity: number;
     lowStockMedicines: number;
     outOfStockMedicines: number;
     expiredBatches: number;
     expiringSoonBatches: number;
+    criticalExpiryBatches: number;
 }
 
 export function calculateDashboardStockMetrics(
@@ -62,9 +64,11 @@ export function calculateDashboardStockMetrics(
     }));
 
     let activeBatches = 0;
+    let restrictedBatches = 0;
     let totalStockQuantity = 0;
     let expiredBatches = 0;
     let expiringSoonBatches = 0;
+    let criticalExpiryBatches = 0;
 
     for (const batch of batches) {
 
@@ -75,6 +79,14 @@ export function calculateDashboardStockMetrics(
 
         if (batch.batchStatus === 'ACTIVE') {
             activeBatches++;
+        }
+        if (
+            batch.batchStatus === 'BLOCKED' ||
+            batch.batchStatus === 'QUARANTINED' ||
+            batch.safetyStatus === 'UNDER_REVIEW' ||
+            batch.safetyStatus === 'MATCHED'
+        ) {
+            restrictedBatches++;
         }
 
         // Physical stock includes positive quantities,
@@ -104,6 +116,7 @@ export function calculateDashboardStockMetrics(
                 expiredBatches++;
             } else {
                 expiringSoonBatches++;
+                if (expiry.category === 'CRITICAL') criticalExpiryBatches++;
             }
         } catch (error) {
             if (
@@ -157,10 +170,12 @@ export function calculateDashboardStockMetrics(
 
     return {
         activeBatches,
+        restrictedBatches,
         totalStockQuantity,
         lowStockMedicines,
         outOfStockMedicines,
         expiredBatches,
-        expiringSoonBatches
+        expiringSoonBatches,
+        criticalExpiryBatches
     };
 }

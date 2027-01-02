@@ -1,20 +1,21 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { MenuIcon, BellIcon, SearchIcon } from '../../shared/components/Icons';
 import PharmacySwitcher from '../components/PharmacySwitcher';
 
 interface DashboardHeaderProps {
   onOpenMobileMenu: () => void;
-  userInitials?: string;
-  userName?: string;
-  userRole?: string;
+  userInitials: string;
+  userName: string;
+  userRole: string;
   onPharmacySwitched?: (pharmacyName: string) => void;
 }
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onOpenMobileMenu,
-  userInitials = 'SA',
-  userName = 'Samira Ahmed',
-  userRole = 'Pharmacy Manager',
+  userInitials,
+  userName,
+  userRole,
   onPharmacySwitched
 }) => {
   return (
@@ -50,15 +51,15 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         <PharmacySwitcher onSwitched={onPharmacySwitched} variant="header" />
 
         {/* Notification Bell */}
-        <button
-          type="button"
+        <Link
+          to="/dashboard/alerts"
           className="relative p-1.5 text-gray-600 hover:text-emerald-800 rounded-lg hover:bg-gray-50 transition focus:outline-hidden"
-          aria-label="Notifications"
+          aria-label="Open alerts"
         >
           <BellIcon className="w-5 h-5" />
           {/* Red indicator badge on top right */}
           <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
-        </button>
+        </Link>
 
         {/* User Avatar Circle */}
         <div

@@ -39,20 +39,20 @@ export const SettingsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'settings' | 'users'>('settings');
 
   // Pharmacy Profile Fields
-  const [pharmacyName, setPharmacyName] = useState('Greenway Community Pharmacy');
-  const [address, setAddress] = useState('128 Lake Road, Colombo 06, Sri Lanka');
-  const [phoneNumber, setPhoneNumber] = useState('+94 11 245 6072');
-  const [email, setEmail] = useState('care@greenwaypharmacy.lk');
+  const [pharmacyName, setPharmacyName] = useState('');
+  const [address, setAddress] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [email, setEmail] = useState('');
 
   // Alert Settings Fields
   const [expiryAlertEnabled, setExpiryAlertEnabled] = useState(true);
-  const [expiryAlertMonths, setExpiryAlertMonths] = useState(12);
+  const expiryAlertMonths = 12;
 
   const [expiryWarningEnabled, setExpiryWarningEnabled] = useState(true);
-  const [expiryWarningMonths, setExpiryWarningMonths] = useState(9);
+  const expiryWarningMonths = 9;
 
   const [criticalExpiryEnabled, setCriticalExpiryEnabled] = useState(true);
-  const [criticalExpiryMonths, setCriticalExpiryMonths] = useState(6);
+  const criticalExpiryMonths = 6;
 
   const [lowStockEnabled, setLowStockEnabled] = useState(true);
   const [lowStockThreshold, setLowStockThreshold] = useState(10);
@@ -115,7 +115,8 @@ export const SettingsPage: React.FC = () => {
     try {
       // 1. Fetch Settings & Pharmacy Profile
       const settingsRes = await authenticatedFetch(settingsEndpoint);
-      if (settingsRes.ok) {
+      if (!settingsRes.ok) throw new Error('Unable to load pharmacy settings.');
+      {
         const data = await settingsRes.json();
         if (data.pharmacy) {
           setPharmacyName(data.pharmacy.name || '');
@@ -131,72 +132,28 @@ export const SettingsPage: React.FC = () => {
           setPublicAvailabilityEnabled(data.settings.publicAvailabilityEnabled ?? true);
 
           const months = data.settings.expiryAlertMonths || [12, 9, 6];
-          setExpiryAlertMonths(months.includes(12) ? 12 : 12);
-          setExpiryWarningMonths(months.includes(9) ? 9 : 9);
-          setCriticalExpiryMonths(months.includes(6) ? 6 : 6);
+          setExpiryAlertEnabled(months.includes(expiryAlertMonths));
+          setExpiryWarningEnabled(months.includes(expiryWarningMonths));
+          setCriticalExpiryEnabled(months.includes(criticalExpiryMonths));
         }
       }
 
       // 2. Fetch Pharmacy Users
       const usersRes = await authenticatedFetch(apiUrl('/api/users'));
-      if (usersRes.ok) {
-        const usersData = await usersRes.json();
-        setUsers(usersData.users || []);
-      }
+      if (!usersRes.ok) throw new Error('Unable to load pharmacy users.');
+      const usersData = await usersRes.json();
+      setUsers(usersData.users || []);
     } catch (err) {
-      console.warn('Settings load warning:', err);
+      showNotification('error', err instanceof Error ? err.message : 'Unable to load settings.');
     } finally {
       setIsLoading(false);
     }
-  }, [settingsEndpoint]);
+  }, [settingsEndpoint, showNotification]);
 
   useEffect(() => {
-    let isCancelled = false;
-    const fetchData = async () => {
-      try {
-        const settingsRes = await authenticatedFetch(settingsEndpoint);
-        if (!isCancelled && settingsRes.ok) {
-          const data = await settingsRes.json();
-          if (data.pharmacy) {
-            setPharmacyName(data.pharmacy.name || '');
-            setAddress(data.pharmacy.address || '');
-            setPhoneNumber(data.pharmacy.contactNumber || '');
-            setEmail(data.pharmacy.email || '');
-          }
-          if (data.settings) {
-            setLowStockThreshold(data.settings.lowStockThreshold ?? 10);
-            setDateFormat(data.settings.dateFormat || 'DD MMM YYYY');
-            setCurrency(data.settings.currency || 'LKR \u2014 Sri Lankan Rupee');
-            setTimezone(data.settings.timezone || 'Asia/Colombo');
-            setPublicAvailabilityEnabled(data.settings.publicAvailabilityEnabled ?? true);
-
-            const months = data.settings.expiryAlertMonths || [12, 9, 6];
-            setExpiryAlertMonths(months.includes(12) ? 12 : 12);
-            setExpiryWarningMonths(months.includes(9) ? 9 : 9);
-            setCriticalExpiryMonths(months.includes(6) ? 6 : 6);
-          }
-        }
-
-        const usersRes = await authenticatedFetch(apiUrl('/api/users'));
-        if (!isCancelled && usersRes.ok) {
-          const usersData = await usersRes.json();
-          setUsers(usersData.users || []);
-        }
-      } catch (err) {
-        console.warn('Initial settings fetch warning:', err);
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void fetchData();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [settingsEndpoint]);
+    const timer = window.setTimeout(() => void loadData(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
 
   // Save Settings Handler
   const handleSaveSettings = async (e?: React.FormEvent) => {
@@ -444,7 +401,7 @@ export const SettingsPage: React.FC = () => {
   const inactiveCount = users.filter((u) => !u.isActive).length;
 
   const getInitials = (name?: string) => {
-    if (!name) return 'SA';
+    if (!name) return 'U';
     const parts = name.trim().split(' ');
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return name.slice(0, 2).toUpperCase();
@@ -481,7 +438,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
 
       {/* Top Header matching Figma */}
       <div>
@@ -494,6 +451,8 @@ export const SettingsPage: React.FC = () => {
             : 'Add and manage staff members for your pharmacy.'}
         </p>
       </div>
+
+      {isLoading && <p role="status" className="text-sm text-gray-500">Loading pharmacy settings...</p>}
 
       {/* Read-Only Notice for Staff & Verifier */}
       {isReadOnly && (
@@ -533,7 +492,7 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {/* Tabs Navigation matching Figma */}
-      <div className="flex items-center gap-8 border-b border-gray-200">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-gray-200">
         <button
           type="button"
           onClick={() => setActiveTab('settings')}
@@ -829,7 +788,7 @@ export const SettingsPage: React.FC = () => {
                       id="accountUserName"
                       type="text"
                       disabled
-                      value={user?.fullName || 'Samira Ahmed'}
+                      value={user?.fullName || ''}
                       className="w-full px-3.5 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl text-gray-700 cursor-not-allowed"
                     />
                   </div>
@@ -842,7 +801,7 @@ export const SettingsPage: React.FC = () => {
                       id="accountUserEmail"
                       type="text"
                       disabled
-                      value={user?.email || 'samira@greenwaypharmacy.lk'}
+                      value={user?.email || ''}
                       className="w-full px-3.5 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl text-gray-700 cursor-not-allowed"
                     />
                   </div>
@@ -963,14 +922,14 @@ export const SettingsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={loadData}
-                  disabled={isSaving}
+                  disabled={isSaving || isLoading}
                   className="text-sm font-medium text-gray-600 hover:text-gray-900 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isSaving || isLoading}
                   className="px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#0a5c40] hover:bg-[#084b34] transition shadow-xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isSaving ? (
@@ -1156,10 +1115,11 @@ export const SettingsPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => showNotification('success', 'User list up to date.')}
-                  className="px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#0a5c40] hover:bg-[#084b34] transition shadow-xs cursor-pointer"
+                  onClick={() => void loadData()}
+                  disabled={isLoading}
+                  className="px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#0a5c40] hover:bg-[#084b34] transition shadow-xs cursor-pointer disabled:opacity-50"
                 >
-                  Save Changes
+                  {isLoading ? 'Refreshing...' : 'Refresh Users'}
                 </button>
               </>
             )}

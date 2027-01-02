@@ -1,6 +1,8 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { API_BASE, authenticatedFetch } from '../../shared/api';
+import { useAuth } from '../../shared/context/useAuth';
 
 type Tone = 'low' | 'expiry' | 'safety' | 'demand';
 
@@ -11,49 +13,62 @@ const TONES: Record<Tone, { box: string; num: string; cta: string; tag: string }
     demand: { box: 'border-[#d9c6f0] bg-[#f1e8fb]', num: 'text-[#7a3fc4]', cta: 'text-[#7a3fc4]', tag: 'text-[#7a3fc4]' },
 };
 
-const MOVE_TEXT: Record<string, string> = {
-    received: 'text-[#1b7a4b]',
-    sale: 'text-[#2563eb]',
-    adjust: 'text-[#0f8a6b]',
-    return: 'text-[#b45309]',
+interface DashboardData {
+    totalMedicines: number;
+    activeBatches: number;
+    totalStockQuantity: number;
+    lowStockMedicines: number;
+    outOfStockMedicines: number;
+    expiredBatches: number;
+    expiringSoonBatches: number;
+    criticalExpiryBatches: number;
+    restrictedBatches: number;
+    openAlerts: number;
+}
+
+interface AlertRecord {
+    _id: string;
+    alertType: string;
+    alertLevel: string;
+    message: string;
+    createdAt: string;
+}
+
+interface CommunityRequestRecord {
+    requestId: string;
+    medicineName: string;
+    submittedAt: string;
+}
+
+interface StockMovementRecord {
+    _id: string;
+    medicineId?: { medicineName?: string; brandTradeName?: string };
+    batchId?: { batchNumber?: string };
+    performedBy?: { fullName?: string };
+    movementType: string;
+    quantityDelta: number;
+    occurredAt: string;
+}
+
+const EMPTY_DASHBOARD: DashboardData = {
+    totalMedicines: 0,
+    activeBatches: 0,
+    totalStockQuantity: 0,
+    lowStockMedicines: 0,
+    outOfStockMedicines: 0,
+    expiredBatches: 0,
+    expiringSoonBatches: 0,
+    criticalExpiryBatches: 0,
+    restrictedBatches: 0,
+    openAlerts: 0,
 };
 
-/* ---------- mock data: replace with API calls from Day 6 onward ---------- */
-const STATS: { tone: Tone; label: string; value: number; note: string; cta: string; to: string }[] = [
-    { tone: 'low', label: 'Low Stock', value: 38, note: '6 newly flagged', cta: 'Requires attention', to: '/dashboard/alerts' },
-    { tone: 'expiry', label: 'Critical Expiry', value: 11, note: '11 batches', cta: 'Requires attention', to: '/dashboard/alerts' },
-    { tone: 'safety', label: 'Safety Alerts', value: 4, note: '2 require review', cta: 'Review notices', to: '/dashboard/safety-notices' },
-    { tone: 'demand', label: 'Community Demand', value: 23, note: '7 added this week', cta: 'Unavailable medicines', to: '/dashboard/community-demand' },
-];
-
-const SLICES = [
-    { label: 'In Stock', pct: 91.1, color: '#2e8b57' },
-    { label: 'Low Stock', pct: 5, color: '#e39b1b' },
-    { label: 'Out of Stock', pct: 3, color: '#d63b3b' },
-    { label: 'Blocked / Quarantined', pct: 0.9, color: '#9b2335' },
-];
-
-const ALERTS: { tone: Tone; tag: string; time: string; title: string; body: string }[] = [
-    { tone: 'expiry', tag: 'Critical Expiry', time: '12 min ago', title: 'Critical expiry window', body: 'Insulin glargine solution for injection 100 units/mL · 2 batches · 18 days' },
-    { tone: 'safety', tag: 'Safety Alert', time: '1 hr ago', title: 'Safety notice matched', body: 'Losartan tablet 50 mg · batch review required' },
-    { tone: 'low', tag: 'Low Stock', time: '3 hrs ago', title: 'Reorder threshold reached', body: 'Azithromycin tablet 250 mg · 8 units remain' },
-    { tone: 'demand', tag: 'Community Demand', time: 'Yesterday', title: 'Community demand rising', body: 'Salbutamol inhaler · 6 requests today' },
-];
-
-const MOVES = [
-    { medicine: 'Amoxicillin capsule 500 mg', brand: 'Amoxil', type: 'Goods Received', kind: 'received', qty: '+120', batch: 'AMX-2408B', by: 'Nimal Perera', date: '01 Oct, 09:42' },
-    { medicine: 'Salbutamol inhaler 100 mcg/dose', brand: 'Ventolin', type: 'Sale', kind: 'sale', qty: '−6', batch: 'SAL-7312', by: 'Samira Ahmed', date: '01 Oct, 08:18' },
-    { medicine: 'Metformin tablet 500 mg', brand: 'Glucophage', type: 'Stock Adjustment', kind: 'adjust', qty: '−3', batch: 'MET-0914', by: 'Samira Ahmed', date: '30 Sep, 16:05' },
-    { medicine: 'Cetirizine tablet 10 mg', brand: 'Zyrtec', type: 'Distributor Return', kind: 'return', qty: '−18', batch: 'CET-2461', by: 'Nimal Perera', date: '30 Sep, 14:26' },
-    { medicine: 'Oral rehydration salts powder for oral solution 20.5 g/sachet', brand: 'Jeevani', type: 'Goods Received', kind: 'received', qty: '+240', batch: 'ORS-8830', by: 'Samira Ahmed', date: '30 Sep, 11:52' },
-];
-
-const DEMAND = [
-    { medicine: 'Amoxicillin capsule 500 mg', last: '01 Oct 2026', count: 18 },
-    { medicine: 'Salbutamol inhaler 100 mcg/dose', last: '01 Oct 2026', count: 14 },
-    { medicine: 'Metformin tablet 500 mg', last: '30 Sep 2026', count: 11 },
-    { medicine: 'Oral rehydration salts powder for oral solution 20.5 g/sachet', last: '29 Sep 2026', count: 9 },
-];
+const ALERT_TONE: Record<string, Tone> = {
+    LOW_STOCK: 'low',
+    OUT_OF_STOCK: 'low',
+    EXPIRY: 'expiry',
+    RECALL_MATCH: 'safety',
+};
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -66,12 +81,15 @@ const th = 'px-2 py-3 text-left text-[10px] font-semibold uppercase tracking-wid
 const td = 'border-t border-[#e2e8e3] px-2 py-3.5 align-middle';
 
 /* ---------- corrected Donut chart ---------- */
-function Donut({ total }: { total: number }) {
+function Donut({ total, slices }: {
+    total: number;
+    slices: { label: string; pct: number; color: string }[];
+}) {
     const r = 70;
     const c = 2 * Math.PI * r;
 
-    const chartSlices = SLICES.map((s, index) => {
-        const previousTotal = SLICES
+    const chartSlices = slices.filter((slice) => slice.pct > 0).map((s, index, visibleSlices) => {
+        const previousTotal = visibleSlices
             .slice(0, index)
             .reduce((sum, item) => sum + item.pct, 0);
 
@@ -131,10 +149,84 @@ function Donut({ total }: { total: number }) {
     );
 }
 
-export default function M5DashboardOverview({ userName = 'Samir' }: { userName?: string }) {
+export default function M5DashboardOverview({ userName }: { userName?: string } = {}) {
+    const { token, user, currentPharmacy } = useAuth();
+    const pharmacyId = currentPharmacy?.pharmacyId;
+    const displayName = userName || user?.fullName || '';
+    const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+    const [alerts, setAlerts] = useState<AlertRecord[]>([]);
+    const [requests, setRequests] = useState<CommunityRequestRecord[]>([]);
+    const [movements, setMovements] = useState<StockMovementRecord[]>([]);
+    const [safetyAlertCount, setSafetyAlertCount] = useState<number | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     const [period, setPeriod] = useState('Monthly');
-    const [month, setMonth] = useState('October');
-    const [year, setYear] = useState('2026');
+    const now = new Date();
+    const [month, setMonth] = useState(MONTHS[now.getMonth()]);
+    const [year, setYear] = useState(String(now.getFullYear()));
+
+    useEffect(() => {
+        if (!token || !pharmacyId) return;
+        const controller = new AbortController();
+        const root = `${API_BASE}/api/v1/pharmacies/${encodeURIComponent(pharmacyId)}`;
+        const load = async () => {
+            try {
+                const [overviewResponse, alertsResponse, requestsResponse, safetyAlertsResponse, movementsResponse] = await Promise.all([
+                    authenticatedFetch(`${root}/dashboard/overview`, { signal: controller.signal }, token),
+                    authenticatedFetch(`${root}/alerts?status=OPEN&limit=5`, { signal: controller.signal }, token),
+                    authenticatedFetch(`${root}/community-requests`, { signal: controller.signal }, token),
+                    authenticatedFetch(`${root}/alerts?status=OPEN&alertType=RECALL_MATCH&limit=1`, { signal: controller.signal }, token),
+                    authenticatedFetch(`${root}/stock-movements?limit=5`, { signal: controller.signal }, token),
+                ]);
+                const [overview, alertResult, requestResult, safetyAlertResult, movementResult] = await Promise.all([
+                    overviewResponse.json(), alertsResponse.json(), requestsResponse.json(), safetyAlertsResponse.json(), movementsResponse.json(),
+                ]);
+                if (!overviewResponse.ok || !overview.success) throw new Error(overview.message || 'Unable to load dashboard metrics.');
+                if (!alertsResponse.ok || !alertResult.success) throw new Error(alertResult.message || 'Unable to load recent alerts.');
+                if (!requestsResponse.ok || !requestResult.success) throw new Error(requestResult.message || 'Unable to load community requests.');
+                if (!safetyAlertsResponse.ok || !safetyAlertResult.success) throw new Error(safetyAlertResult.message || 'Unable to load safety alerts.');
+                if (!movementsResponse.ok || !movementResult.success) throw new Error(movementResult.message || 'Unable to load stock movements.');
+                if (controller.signal.aborted) return;
+                setDashboard(overview.data as DashboardData);
+                setAlerts(Array.isArray(alertResult.data) ? alertResult.data : []);
+                setRequests(Array.isArray(requestResult.requests) ? requestResult.requests : []);
+                setSafetyAlertCount(Number(safetyAlertResult.pagination?.total) || 0);
+                setMovements(Array.isArray(movementResult.data) ? movementResult.data : []);
+            } catch (requestError) {
+                if (!controller.signal.aborted) setError(requestError instanceof Error ? requestError.message : 'Unable to load dashboard data.');
+            } finally {
+                if (!controller.signal.aborted) setLoading(false);
+            }
+        };
+        void load();
+        return () => controller.abort();
+    }, [token, pharmacyId]);
+
+    const metrics = dashboard ?? EMPTY_DASHBOARD;
+    const isLoading = loading && Boolean(token && pharmacyId);
+    const inStockCount = Math.max(0, metrics.totalMedicines - metrics.lowStockMedicines - metrics.outOfStockMedicines);
+    const slices = [
+        { label: 'In Stock', count: inStockCount, color: '#2e8b57' },
+        { label: 'Low Stock', count: metrics.lowStockMedicines, color: '#e39b1b' },
+        { label: 'Out of Stock', count: metrics.outOfStockMedicines, color: '#d63b3b' },
+    ].map((slice) => ({ ...slice, pct: metrics.totalMedicines ? (slice.count / metrics.totalMedicines) * 100 : 0 }));
+    const stats: { tone: Tone; label: string; value: number | null; note: string; cta: string; to: string }[] = [
+        { tone: 'low', label: 'Low Stock', value: metrics.lowStockMedicines, note: 'Medicines below threshold', cta: 'Requires attention', to: '/dashboard/alerts' },
+        { tone: 'expiry', label: 'Critical Expiry', value: metrics.criticalExpiryBatches, note: 'Batches inside the configured critical window', cta: 'Requires attention', to: '/dashboard/alerts' },
+        { tone: 'safety', label: 'Safety Alerts', value: safetyAlertCount, note: 'Open recall match alerts', cta: 'Review notices', to: '/dashboard/safety-notices' },
+        { tone: 'demand', label: 'Community Demand', value: requests.length, note: 'Requests routed to this pharmacy', cta: 'Unavailable medicines', to: '/dashboard/community-requests' },
+    ];
+    const demand = Object.values(requests.reduce<Record<string, { medicine: string; last: string; count: number }>>((groups, request) => {
+        const key = request.medicineName.trim() || 'Medicine unavailable';
+        const existing = groups[key];
+        const submittedAt = request.submittedAt || '';
+        groups[key] = {
+            medicine: key,
+            last: !existing || submittedAt > existing.last ? submittedAt : existing.last,
+            count: (existing?.count || 0) + 1,
+        };
+        return groups;
+    }, {})).sort((a, b) => b.count - a.count).slice(0, 4);
 
     const hour = new Date().getHours();
     const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -143,7 +235,7 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
         <div className="flex flex-col gap-5 p-6 text-[#14291d]">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold">{greeting}, {userName}</h1>
+                    <h1 className="text-3xl font-bold">{greeting}{displayName ? `, ${displayName}` : ''}</h1>
                     <p className="mt-1 text-sm text-[#6b7a70]">Here is your pharmacy overview for today.</p>
                 </div>
                 <div className="flex flex-wrap gap-3">
@@ -152,12 +244,14 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                 </div>
             </div>
 
+            {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {STATS.map((s) => (
+                {stats.map((s) => (
                     <Link key={s.label} to={s.to} className={`flex flex-col rounded-2xl border p-5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#17794a] ${TONES[s.tone].box}`}>
                         <span className="text-sm text-[#4b5a50]">{s.label}</span>
-                        <b className={`mt-2 text-3xl ${TONES[s.tone].num}`}>{s.value}</b>
-                        <small className="mt-1 text-xs text-[#6b7a70]">{s.note}</small>
+                        <b className={`mt-2 text-3xl ${TONES[s.tone].num}`}>{isLoading || s.value === null ? '—' : s.value.toLocaleString()}</b>
+                        <small className="mt-1 text-xs text-[#6b7a70]">{isLoading ? 'Loading pharmacy data...' : s.note}</small>
                         <em className={`mt-3 border-t border-black/10 pt-3 text-xs font-semibold not-italic ${TONES[s.tone].cta}`}>{s.cta}</em>
                     </Link>
                 ))}
@@ -169,31 +263,37 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                         <h2 className="text-lg font-bold">Stock Status Overview</h2>
                         <Link to="/dashboard/inventory" className={headLink}>View Inventory</Link>
                     </div>
-                    <p className={`mt-1 ${muted}`}>Distribution for {month} {year}.</p>
+                    <p className={`mt-1 ${muted}`}>Current stock distribution from pharmacy records.</p>
                     <div className="mt-3 flex flex-wrap gap-3">
                         {([
                             ['Period', period, setPeriod, ['Weekly', 'Monthly', 'Yearly']],
                             ['Month', month, setMonth, MONTHS],
-                            ['Year', year, setYear, ['2025', '2026']]
+                            ['Year', year, setYear, [String(now.getFullYear() - 1), String(now.getFullYear())]]
                         ] as [string, string, (v: string) => void, string[]][]).map(([label, value, set, options]) => (
                             <label key={label} className="flex flex-col gap-1 text-[11px] text-[#6b7a70]">
                                 {label}
-                                <select className={selectCls} value={value} onChange={(e) => set(e.target.value)}>
+                                <select aria-label={`${label} filter`} disabled className={`${selectCls} cursor-not-allowed opacity-60`} value={value} onChange={(e) => set(e.target.value)}>
                                     {options.map((o) => <option key={o}>{o}</option>)}
                                 </select>
                             </label>
                         ))}
                     </div>
+                    <p className="mt-2 text-[11px] text-[#6b7a70]">Date filters are unavailable for the current dashboard snapshot API.</p>
                     <div className="mt-6 flex flex-wrap items-center gap-8">
-                        <Donut total={1248} />
+                        {isLoading ? <p role="status" className="flex h-44 w-44 items-center justify-center rounded-full border-[22px] border-[#e7ece8] text-sm text-[#6b7a70]">Loading...</p> : <Donut total={metrics.totalMedicines} slices={slices} />}
                         <ul className="min-w-[220px] flex-1 space-y-4 text-sm">
-                            {SLICES.map((s) => (
+                            {slices.map((s) => (
                                 <li key={s.label} className="flex items-center gap-3">
                                     <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
                                     <span className="flex-1 text-[#4b5a50]">{s.label}</span>
-                                    <b>{s.pct}%</b>
+                                    <b>{s.pct.toFixed(1)}%</b>
                                 </li>
                             ))}
+                            <li className="flex items-center gap-3">
+                                <i className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#9b2335]" />
+                                <span className="flex-1 text-[#4b5a50]">Blocked / Quarantined</span>
+                                <b>{isLoading ? '—' : `${metrics.restrictedBatches} batches`}</b>
+                            </li>
                         </ul>
                     </div>
                 </section>
@@ -205,16 +305,17 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                     </div>
                     <p className={`mt-1 ${muted}`}>Safety, stock, expiry, and demand updates.</p>
                     <ul className="mt-3">
-                        {ALERTS.map((a) => (
-                            <li key={a.title} className="border-t border-[#e2e8e3] py-3 first:border-t-0">
+                        {isLoading ? <li className="border-t border-[#e2e8e3] py-3 text-sm text-[#6b7a70]">Loading alerts...</li> : alerts.length === 0 ? <li className="border-t border-[#e2e8e3] py-3 text-sm text-[#6b7a70]">No open alerts.</li> : alerts.map((alert) => {
+                            const tone = ALERT_TONE[alert.alertType] || 'safety';
+                            return <li key={alert._id} className="border-t border-[#e2e8e3] py-3 first:border-t-0">
                                 <div className="flex items-center justify-between">
-                                    <span className={`text-[10px] font-bold uppercase tracking-wide ${TONES[a.tone].tag}`}>{a.tag}</span>
-                                    <time className="text-[11px] text-[#6b7a70]">{a.time}</time>
+                                    <span className={`text-[10px] font-bold uppercase tracking-wide ${TONES[tone].tag}`}>{alert.alertType.replaceAll('_', ' ')}</span>
+                                    <time className="text-[11px] text-[#6b7a70]">{new Date(alert.createdAt).toLocaleString()}</time>
                                 </div>
-                                <strong className="mt-1.5 block text-sm">{a.title}</strong>
-                                <p className="mt-1 text-xs text-[#6b7a70]">{a.body}</p>
-                            </li>
-                        ))}
+                                <strong className="mt-1.5 block text-sm">{alert.alertLevel}</strong>
+                                <p className="mt-1 text-xs text-[#6b7a70]">{alert.message}</p>
+                            </li>;
+                        })}
                     </ul>
                 </section>
             </div>
@@ -223,7 +324,7 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                 <section className={card}>
                     <div className="flex items-center justify-between gap-3">
                         <h2 className="text-lg font-bold">Recent Stock Movement</h2>
-                        <Link to="/dashboard/transactions" className={headLink}>View Movements</Link>
+                        <Link to="/dashboard/inventory" className={headLink}>View Inventory</Link>
                     </div>
                     <p className={`mt-1 ${muted}`}>Latest inventory changes across the pharmacy.</p>
                     <div className="mt-3 overflow-x-auto">
@@ -236,15 +337,20 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                                 </tr>
                             </thead>
                             <tbody>
-                                {MOVES.map((m) => (
-                                    <tr key={m.batch}>
-                                        <td className={`${td} max-w-[190px] font-bold`}>{m.medicine}</td>
-                                        <td className={td}>{m.brand}</td>
-                                        <td className={`${td} font-semibold ${MOVE_TEXT[m.kind]}`}>{m.type}</td>
-                                        <td className={`${td} font-semibold ${m.qty.startsWith('+') ? 'text-[#1b7a4b]' : ''}`}>{m.qty}</td>
-                                        <td className={td}>{m.batch}</td>
-                                        <td className={td}>{m.by}</td>
-                                        <td className={td}>{m.date}</td>
+                                {(isLoading || movements.length === 0) && <tr>
+                                    <td className={`${td} text-center text-[#6b7a70]`} colSpan={7}>
+                                        {isLoading ? 'Loading stock movements...' : 'No stock movements found.'}
+                                    </td>
+                                </tr>}
+                                {movements.map((movement) => (
+                                    <tr key={movement._id}>
+                                        <td className={`${td} max-w-[190px] font-bold`}>{movement.medicineId?.medicineName || 'Medicine unavailable'}</td>
+                                        <td className={td}>{movement.medicineId?.brandTradeName || '—'}</td>
+                                        <td className={`${td} font-semibold text-[#17794a]`}>{movement.movementType.replaceAll('_', ' ')}</td>
+                                        <td className={`${td} font-semibold ${movement.quantityDelta > 0 ? 'text-[#1b7a4b]' : 'text-[#b45309]'}`}>{movement.quantityDelta > 0 ? '+' : ''}{movement.quantityDelta}</td>
+                                        <td className={td}>{movement.batchId?.batchNumber || '—'}</td>
+                                        <td className={td}>{movement.performedBy?.fullName || 'User unavailable'}</td>
+                                        <td className={td}>{new Date(movement.occurredAt).toLocaleString()}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -255,15 +361,17 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                 <section className={card}>
                     <div className="flex items-center justify-between gap-3">
                         <h2 className="text-lg font-bold">Community Demand</h2>
-                        <Link to="/dashboard/community-demand" className={headLink}>View Requests</Link>
+                        <Link to="/dashboard/community-requests" className={headLink}>View Requests</Link>
                     </div>
-                    <p className={`mt-1 ${muted}`}>Most requested unavailable medicines.</p>
+                    <p className={`mt-1 ${muted}`}>Most requested medicines from requests routed to this pharmacy.</p>
                     <ul className="mt-3">
-                        {DEMAND.map((d) => (
+                        {!isLoading && demand.length === 0 && <li className="border-t border-[#e2e8e3] py-3 text-sm text-[#6b7a70]">No community requests have been routed to this pharmacy.</li>}
+                        {isLoading && <li className="border-t border-[#e2e8e3] py-3 text-sm text-[#6b7a70]">Loading community requests...</li>}
+                        {demand.map((d) => (
                             <li key={d.medicine} className="flex items-center justify-between gap-3 border-t border-[#e2e8e3] py-3 first:border-t-0">
                                 <div>
                                     <strong className="block text-sm">{d.medicine}</strong>
-                                    <small className="text-[11px] text-[#6b7a70]">Last requested {d.last}</small>
+                                    <small className="text-[11px] text-[#6b7a70]">Last requested {d.last ? new Date(d.last).toLocaleDateString() : 'Date unavailable'}</small>
                                 </div>
                                 <span className="flex items-center gap-1.5 rounded-full bg-[#ece1fa] px-3 py-1.5 text-sm font-semibold text-[#6d35b8]">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -277,7 +385,7 @@ export default function M5DashboardOverview({ userName = 'Samir' }: { userName?:
                             </li>
                         ))}
                     </ul>
-                    <p className="mt-2 rounded-lg bg-[#f5f2f9] px-3 py-3 text-xs text-[#6d35b8]">23 active requests from the community this week</p>
+                    <p className="mt-2 rounded-lg bg-[#f5f2f9] px-3 py-3 text-xs text-[#6d35b8]">{isLoading ? 'Loading routed request count...' : `${requests.length} routed request${requests.length === 1 ? '' : 's'} in the current request list.`}</p>
                 </section>
             </div>
         </div>

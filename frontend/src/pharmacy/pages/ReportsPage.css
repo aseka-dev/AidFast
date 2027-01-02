@@ -4,7 +4,7 @@
   min-height: 100vh;
   background: #f4f7f4;
   color: #263b32;
-  font-family: Arial, sans-serif;
+  font-family: inherit;
 }
 
 .reports-sidebar {

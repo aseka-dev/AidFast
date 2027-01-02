@@ -248,7 +248,7 @@ export default function ExpiryStockAlerts() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b">
+      <div className="flex flex-wrap gap-2 border-b border-gray-200">
         {([
           ['all', 'All Alerts'],
           ['expiry', 'Expiry'],
@@ -306,7 +306,7 @@ export default function ExpiryStockAlerts() {
                     alert.expiryCategory || alert.alertLevel;
 
                   return (
-                    <tr key={alert._id} className="border-t">
+                    <tr key={alert._id} className="border-t border-gray-200">
                       <td className="max-w-sm p-4">
                         {alert.message}
                       </td>

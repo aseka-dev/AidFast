@@ -1,6 +1,6 @@
-# AidFast — Community Pharmacy Management & Medicine-Access Platform
+# AidFast - Community Pharmacy Management & Medicine-Access Platform
 
-**AidFast** is a multi-tenant web platform for **Community Pharmacy Management and Medicine Access**, developed for **IS Project for Community (IS5109)** by **Group 08** at Sabaragamuwa University of Sri Lanka in partnership with **Gimshani Pharmacy, Kandana**.
+**AidFast** is a multi-tenant web platform for **Community Pharmacy Management and Medicine Access**, developed for **IS Project for Community (IS5109)** by **Group 08-IS** at Sabaragamuwa University of Sri Lanka in partnership with **Gimshani Pharmacy, Kandana**.
 
 The platform runs **one shared backend API** powering **two separate frontend portals**:
 
@@ -157,7 +157,7 @@ npm --prefix frontend install
 
 ### 2. Configure Local Backend Environment
 
-Create `backend/.env` (never commit this file — it is ignored by `.gitignore`):
+Create `backend/.env` (never commit this file - it is ignored by `.gitignore`):
 
 ```env
 NODE_ENV=development
@@ -178,13 +178,13 @@ node -e "console.log('PHONE_ENCRYPTION_KEY=' + require('crypto').randomBytes(32)
 
 ### 3. Run Backend & Frontend
 
-**Terminal 1 — Backend API (`http://localhost:8080`):**
+**Terminal 1 - Backend API (`http://localhost:8080`):**
 ```powershell
 npm --prefix backend run dev
 ```
 Verify health check: `http://localhost:8080/api/health`
 
-**Terminal 2 — Frontend Portal (`http://localhost:5173`):**
+**Terminal 2 - Frontend Portal (`http://localhost:5173`):**
 ```powershell
 # Pharmacy portal
 $env:VITE_APP_MODE='pharmacy'
@@ -219,7 +219,7 @@ Templates with placeholders are committed at:
 ### Frontend (`VITE_APP_MODE` & `VITE_API_URL` required on Vercel builds)
 | Variable | Description |
 | :--- | :--- |
-| `VITE_APP_MODE` | `pharmacy` or `community` |
+| `VITE_APP_MODE` | `pharmacy`, `community`, or `all` (combined portal; `/` opens the community portal and `/login` opens pharmacy sign-in) |
 | `VITE_API_URL` | Backend origin only (e.g., `https://aidfast-api-staging.onrender.com`, no path or trailing slash) |
 
 ---
@@ -305,7 +305,7 @@ AidFast is an informational and pharmacy management platform. It does not provid
 | Detail | Value |
 | :--- | :--- |
 | **Project Name** | AidFast |
-| **Module / Group** | IS5109 — IS Project for Community · Group 08 |
+| **Module / Group** | IS5109 - IS Project for Community · Group 08 - IS |
 | **Stakeholder** | Gimshani Pharmacy, Kandana |
 | **University** | Sabaragamuwa University of Sri Lanka (Faculty of Computing, Dept. of Computing & Information Systems) |
 | **Current Candidate** | `v1.0.0-rc1` (Sprint 4) |

@@ -25,30 +25,26 @@ const PublicHome: React.FC = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     const loadPharmacies = async () => {
       try {
         setLoadingPharmacies(true);
         setPharmacyError('');
 
-        const response = await fetch(apiUrl('/api/v1/public/pharmacies'));
-
-        if (!response.ok) {
-          throw new Error('Unable to retrieve pharmacies.');
-        }
+        const response = await fetch(apiUrl('/api/v1/public/pharmacies'), {
+          signal: controller.signal,
+        });
 
         const result: PharmacyResponse = await response.json();
 
-        if (!result.success) {
+        if (!response.ok || !result.success || !Array.isArray(result.data)) {
           throw new Error(result.message || 'Unable to retrieve pharmacies.');
         }
 
-        if (!cancelled) {
-          setPharmacies(result.data || []);
-        }
+        setPharmacies(result.data);
       } catch (err) {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setPharmacyError(
             err instanceof Error
               ? err.message
@@ -56,16 +52,14 @@ const PublicHome: React.FC = () => {
           );
         }
       } finally {
-        if (!cancelled) {
-          setLoadingPharmacies(false);
-        }
+        if (!controller.signal.aborted) setLoadingPharmacies(false);
       }
     };
 
-    loadPharmacies();
+    void loadPharmacies();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -227,13 +221,13 @@ const PublicHome: React.FC = () => {
         </div>
 
         {loadingPharmacies && (
-          <p className="text-gray-500 text-center py-10">
+          <p className="text-gray-500 text-center py-10" role="status">
             Loading approved pharmacies...
           </p>
         )}
 
         {!loadingPharmacies && pharmacyError && (
-          <p className="text-red-600 text-center py-10">
+          <p className="text-red-600 text-center py-10" role="alert">
             {pharmacyError}
           </p>
         )}
@@ -246,17 +240,12 @@ const PublicHome: React.FC = () => {
 
         {!loadingPharmacies && !pharmacyError && pharmacies.length > 0 && (
           <div className="grid md:grid-cols-2 gap-8 mt-10">
-            {pharmacies.map((pharmacy) => (
+            {pharmacies.slice(0, 2).map((pharmacy) => (
               <div key={pharmacy.id} className="border border-gray-200 rounded-xl p-8">
                 <h3 className="text-2xl font-light">{pharmacy.pharmacyName}</h3>
                 <p className="text-gray-500 text-sm mt-2">
-                  &#9906; {pharmacy.address}
+                  &#9906; {[pharmacy.address, pharmacy.city, pharmacy.district].filter(Boolean).join(', ')}
                 </p>
-                {(pharmacy.city || pharmacy.district) && (
-                  <p className="text-gray-500 text-sm mt-1">
-                    {[pharmacy.city, pharmacy.district].filter(Boolean).join(', ')}
-                  </p>
-                )}
                 <p className="text-gray-500 text-sm mt-3">
                   Access approved medicine availability information and
                   contact the pharmacy before your visit.
