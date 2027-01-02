@@ -8,7 +8,6 @@ import {
   MedicinesIcon,
   InventoryIcon,
   PurchasingIcon,
-  TransactionsIcon,
   ReturnsIcon,
   SalesIcon,
   AlertsIcon,
@@ -21,12 +20,12 @@ import {
 
 interface DashboardSidebarProps {
   onCloseMobile?: () => void;
-  user?: {
+  user: {
     name: string;
     role: string;
     initials: string;
   };
-  pharmacyName?: string;
+  pharmacyName: string;
   onSignOut?: () => void;
   onPharmacySwitched?: (pharmacyName: string) => void;
 }
@@ -43,12 +42,8 @@ interface NavItem {
 
 export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   onCloseMobile,
-  user = {
-    name: 'Samira Ahmed',
-    role: 'Pharmacy Manager',
-    initials: 'SA'
-  },
-  pharmacyName = 'Greenway Community Pharmacy',
+  user,
+  pharmacyName,
   onSignOut,
   onPharmacySwitched
 }) => {
@@ -106,13 +101,6 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       allowedRoles: ['ADMIN', 'PHARMACIST', 'STAFF', 'VERIFIER']
     },
     {
-      title: 'Transactions',
-      path: '/dashboard/transactions',
-      icon: TransactionsIcon,
-      owner: 'M4',
-      allowedRoles: ['ADMIN', 'PHARMACIST', 'STAFF', 'VERIFIER']
-    },
-    {
       title: 'Returns',
       path: '/dashboard/returns',
       icon: ReturnsIcon,
@@ -131,13 +119,6 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       path: '/dashboard/alerts',
       icon: AlertsIcon,
       owner: 'M5',
-      allowedRoles: ['ADMIN', 'PHARMACIST', 'STAFF', 'VERIFIER']
-    },
-    {
-      title: 'Community Demand',
-      path: '/dashboard/community-demand',
-      icon: CommunityDemandIcon,
-      owner: 'M5/M6',
       allowedRoles: ['ADMIN', 'PHARMACIST', 'STAFF', 'VERIFIER']
     },
     {
