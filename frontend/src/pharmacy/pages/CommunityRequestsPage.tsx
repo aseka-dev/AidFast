@@ -22,6 +22,8 @@ interface CommunityRequest {
   contactStatus: string;
   respondedAt?: string | null;
   submittedAt: string;
+  hasResponded?: boolean;
+  pharmacyResponse?: ResponseStatus;
 }
 
 interface RequestsResult {
@@ -206,7 +208,7 @@ export default function CommunityRequestsPage() {
             Awaiting Your Response
           </p>
           <p className="mt-2 text-3xl font-bold">
-            {requests.filter((r) => !r.respondedAt).length}
+            {requests.filter((request) => !request.respondedAt && !request.hasResponded).length}
           </p>
         </div>
         <div className="rounded-xl border border-[#e2e8e3] bg-white p-5 shadow-sm">
@@ -214,7 +216,7 @@ export default function CommunityRequestsPage() {
             Responded Requests
           </p>
           <p className="mt-2 text-3xl font-bold">
-            {requests.filter((r) => !!r.respondedAt).length}
+            {requests.filter((request) => !!request.respondedAt || !!request.hasResponded).length}
           </p>
         </div>
       </div>
@@ -234,7 +236,7 @@ export default function CommunityRequestsPage() {
       ) : (
         <div className="flex flex-col gap-4">
           {requests.map((request) => {
-            const responded = !!request.respondedAt;
+            const responded = !!request.respondedAt || !!request.hasResponded;
 
             return (
               <article
