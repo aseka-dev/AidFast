@@ -293,7 +293,7 @@ export default function ReturnsPage() {
         </div>
       )}
 
-      <section className="space-y-5 rounded-xl border bg-white p-6">
+      <section className="space-y-5 rounded-xl border border-gray-200 bg-white p-6">
         <h2 className="text-lg font-semibold">Create a Return</h2>
         {!canCreate && (
           <p className="text-sm text-gray-600">
@@ -313,7 +313,7 @@ export default function ReturnsPage() {
                 setGrnItemId("");
               }}
               disabled={!canCreate}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
             >
               <option value="CUSTOMER_RETURN">Customer return from a sale</option>
               <option value="DISTRIBUTOR_RETURN">Return to distributor from a GRN</option>
@@ -331,7 +331,7 @@ export default function ReturnsPage() {
                     setAllocationId("");
                   }}
                   disabled={!canCreate}
-                  className="mt-2 w-full rounded-lg border p-3"
+                  className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 >
                   <option value="">Select sale</option>
                   {completedSales.map((sale) => (
@@ -347,7 +347,7 @@ export default function ReturnsPage() {
                   value={allocationId}
                   onChange={(event) => setAllocationId(event.target.value)}
                   disabled={!canCreate || !saleId}
-                  className="mt-2 w-full rounded-lg border p-3"
+                  className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 >
                   <option value="">Select allocated item</option>
                   {saleAllocations.map((allocation) => (
@@ -366,7 +366,7 @@ export default function ReturnsPage() {
                     setCustomerDisposition(event.target.value as ReturnDisposition)
                   }
                   disabled={!canCreate}
-                  className="mt-2 w-full rounded-lg border p-3"
+                  className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 >
                   <option value="QUARANTINE">Quarantine for inspection</option>
                   <option value="DAMAGED">Record as damaged</option>
@@ -384,7 +384,7 @@ export default function ReturnsPage() {
                     setGrnItemId("");
                   }}
                   disabled={!canCreate}
-                  className="mt-2 w-full rounded-lg border p-3"
+                  className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 >
                   <option value="">Select confirmed GRN</option>
                   {grns.map((grn) => (
@@ -401,7 +401,7 @@ export default function ReturnsPage() {
                   value={grnItemId}
                   onChange={(event) => setGrnItemId(event.target.value)}
                   disabled={!canCreate || !grnId}
-                  className="mt-2 w-full rounded-lg border p-3"
+                  className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 >
                   <option value="">Select accepted item</option>
                   {eligibleGrnItems.map((item) => (
@@ -426,7 +426,7 @@ export default function ReturnsPage() {
               value={quantity}
               onChange={(event) => setQuantity(Number(event.target.value))}
               disabled={!canCreate}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
             />
           </label>
           <label className="block text-sm md:col-span-2">
@@ -436,7 +436,7 @@ export default function ReturnsPage() {
               onChange={(event) => setReason(event.target.value)}
               maxLength={500}
               disabled={!canCreate}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
               rows={3}
             />
           </label>
@@ -453,7 +453,7 @@ export default function ReturnsPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border bg-white p-6">
+      <section className="rounded-xl border border-gray-200 bg-white p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Return Records</h2>
           {canReview && (
@@ -462,7 +462,7 @@ export default function ReturnsPage() {
               onChange={(event) => setRejectionReason(event.target.value)}
               maxLength={500}
               placeholder="Reason required to reject"
-              className="rounded-lg border p-2 text-sm"
+              className="rounded-lg border border-gray-300 p-2 text-sm focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
               aria-label="Rejection reason"
             />
           )}
@@ -486,7 +486,7 @@ export default function ReturnsPage() {
               </thead>
               <tbody>
                 {returns.map((record) => (
-                  <tr key={record._id} className="border-b align-top">
+                  <tr key={record._id} className="border-b border-gray-200 align-top">
                     <td className="p-3">{record.returnNumber}</td>
                     <td className="p-3">
                       {record.returnType === "CUSTOMER_RETURN"
@@ -514,7 +514,7 @@ export default function ReturnsPage() {
                                   [record._id]: event.target.value as ReturnDisposition
                                 }))
                               }
-                              className="w-full rounded border p-2"
+                              className="w-full rounded border border-gray-300 p-2 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                               aria-label={`Disposition for ${record.returnNumber}`}
                             >
                               <option value="QUARANTINE">Quarantine</option>
@@ -565,7 +565,7 @@ export default function ReturnsPage() {
         )}
       </section>
 
-      <section className="space-y-4 rounded-xl border bg-white p-6">
+      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-6">
         <div>
           <h2 className="text-lg font-semibold">Damaged Returns for Disposal</h2>
           <p className="mt-1 text-sm text-gray-600">
@@ -582,7 +582,7 @@ export default function ReturnsPage() {
               onChange={(event) => setDisposalReason(event.target.value)}
               maxLength={500}
               minLength={3}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="mt-2 w-full rounded-lg border border-gray-300 p-3 focus:outline-hidden focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
             />
           </label>
         )}
@@ -605,7 +605,7 @@ export default function ReturnsPage() {
               </thead>
               <tbody>
                 {damagedReturns.map((record) => (
-                  <tr key={record._id} className="border-b">
+                  <tr key={record._id} className="border-b border-gray-200">
                     <td className="p-3">{medicineName(record.medicineId)}</td>
                     <td className="p-3">
                       {typeof record.batchId === "string"
