@@ -99,10 +99,10 @@ export function useInventoryApi() {
 
 // Bind the displayed result to the exact query, session and refresh request.
 // A slow response from a previous page or pharmacy cannot replace a newer one.
-export function useLive<T>(path: string, delay = 0) {
+export function useLive<T>(path: string, delay = 0, refreshVersion = 0) {
   const api = useInventoryApi();
   const [revision, setRevision] = useState(0);
-  const query = useMemo(() => ({ api, path, revision }), [api, path, revision]);
+  const query = useMemo(() => ({ api, path, revision, refreshVersion }), [api, path, revision, refreshVersion]);
   const [result, setResult] = useState<{ query: typeof query; value?: T; error?: string }>();
   useEffect(() => {
     const controller = new AbortController();

@@ -34,7 +34,7 @@ const id = () => new mongoose.Types.ObjectId();
 const route = '/api/v1/pharmacies/:pharmacyId';
 const community = '/api/v1/public/medicines';
 
-export async function stockFixture(t: TestContext, localPort: string, day: 10 | 11) {
+export async function stockFixture(t: TestContext, localPort: string, day: 10 | 11 | 12 | 16) {
   assert.match(localPort, /^[1-9][0-9]{0,4}$/);
   assert.ok(Number(localPort) <= 65535);
   const name = 'aidfast_d' + day + '_test_' + randomUUID().replace(/-/g, '');
@@ -82,7 +82,7 @@ export async function stockFixture(t: TestContext, localPort: string, day: 10 | 
     return result.data;
   }
 
-  async function fixture() {
+  async function fixture(sharedMedicineId?: string) {
     const pharmacy = await Pharmacy.create({ name: 'Test pharmacy', address: 'Test only', status: 'ACTIVE' });
     const pharmacyId = String(pharmacy._id);
     const base = '/api/v1/pharmacies/' + pharmacyId;
@@ -100,7 +100,8 @@ export async function stockFixture(t: TestContext, localPort: string, day: 10 | 
     const admin = await member('ADMIN');
     const verifier = await member('VERIFIER');
     const code = 'QA' + String(id());
-    const drug = await MedicineCatalog.create({ medicineCode: code, medicineName: code,
+    const drug = sharedMedicineId ? await MedicineCatalog.findById(sharedMedicineId).orFail()
+      : await MedicineCatalog.create({ medicineCode: code, medicineName: code,
       category: 'Pharmaceutical Medicines', manufacturer: 'Test manufacturer', packSize: '10 tablets' });
     const medicineId = String(drug._id);
     const key = { pharmacyId, medicineId };
@@ -147,7 +148,7 @@ export async function stockFixture(t: TestContext, localPort: string, day: 10 | 
       assert.equal(await Snapshot.countDocuments(key), 1);
     }
     return { key, base, admin, verifier, member, api, line, draft, receive, item, sale, snapshot, ledger,
-      availability, code, supplierId: supplier._id };
+      availability, code: drug.medicineCode, supplierId: supplier._id };
   }
 
   return { fixture, request, url, id, community };

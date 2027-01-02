@@ -1,8 +1,8 @@
 # Sprint 4 Member 4 Verification and Handover
 
 **Scope:** FIFO sales, returns, damaged-item disposal and stock-adjustment
-integration.  
-**Branch:** `member4-sprint4`  
+integration.
+**Branch:** `member4-sprint4`
 **Status:** Local implementation in progress; stakeholder UAT and deployed
 smoke validation require a configured test deployment and participants.
 

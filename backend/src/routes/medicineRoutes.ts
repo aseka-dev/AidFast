@@ -6,6 +6,7 @@ import MedicineCatalog from '../models/MedicineCatalog';
 import PharmacyMedicine from '../models/PharmacyMedicine';
 import requirePermission from '../middleware/permissionMiddleware';
 import { PERMISSIONS } from '../config/permissions';
+import { InventoryWorkflowError } from '../services/adjustmentRules';
 import { refreshPublicAvailabilitySnapshot } from '../services/availabilitySnapshotService';
 
 // Mounted with authenticate + requireSelectedPharmacy + matchPharmacyParam in server.ts.
@@ -64,7 +65,23 @@ function paging(req: Request) {
   const limit = Math.max(1, Math.min(50, Number.parseInt(queryString(req.query.limit), 10) || 10));
   return { page, limit };
 }
+async function changeLink(pharmacyId: string, medicineId: string,
+  patch: { isPubliclyVisible: boolean; status?: 'INACTIVE' }) {
+  return mongoose.connection.transaction(async session => {
+    const link = await PharmacyMedicine.findOneAndUpdate(
+      { pharmacyId, medicineId, status: 'ACTIVE' }, { $set: patch },
+      { returnDocument: 'after', runValidators: true, session });
+    if (!link) throw new InventoryWorkflowError('Medicine not found in pharmacy', 404);
+    await refreshPublicAvailabilitySnapshot(pharmacyId, medicineId, session);
+    return link;
+  });
+}
+
 function failed(res: Response, error: unknown): void {
+  if (error instanceof InventoryWorkflowError) {
+    res.status(error.httpStatus).json({ success: false, message: error.message });
+    return;
+  }
   if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
     res.status(409).json({ success: false, message: 'Duplicate medicine code or pharmacy medicine link' });
     return;
@@ -95,17 +112,19 @@ router.post('/opt-in', requirePermission(PERMISSIONS.CATALOG_CREATE), async (req
   if (!parsed.success) { res.status(400).json({ success: false, errors: parsed.error.flatten() }); return; }
   try {
     const { medicineId, minimumStockLevel } = parsed.data;
-    const product = await MedicineCatalog.findOne({ _id: medicineId, status: 'ACTIVE' });
-    if (!product) { res.status(404).json({ success: false, message: 'Catalog product not found' }); return; }
-    const existing = await PharmacyMedicine.findOne({ pharmacyId: pharmacyId(req), medicineId });
-    if (existing?.status === 'ACTIVE') {
-      res.status(409).json({ success: false, message: 'Already in this pharmacy catalog' }); return;
-    }
-    const link = existing
-      ? await PharmacyMedicine.findByIdAndUpdate(existing._id,
-          { status: 'ACTIVE', minimumStockLevel, isPubliclyVisible: false }, { new: true, runValidators: true })
-      : await PharmacyMedicine.create({ pharmacyId: pharmacyId(req), medicineId,
-          minimumStockLevel, isPubliclyVisible: false });
+    const key = { pharmacyId: pharmacyId(req), medicineId };
+    const link = await mongoose.connection.transaction(async session => {
+      if (!await MedicineCatalog.exists({ _id: medicineId, status: 'ACTIVE' }).session(session)) {
+        throw new InventoryWorkflowError('Catalog product not found', 404);
+      }
+      const existing = await PharmacyMedicine.findOne(key).session(session);
+      if (existing?.status === 'ACTIVE') throw new InventoryWorkflowError('Already in this pharmacy catalog', 409);
+      const result = existing || new PharmacyMedicine(key);
+      result.set({ status: 'ACTIVE', minimumStockLevel, isPubliclyVisible: false });
+      await result.save({ session });
+      await refreshPublicAvailabilitySnapshot(key.pharmacyId, medicineId, session);
+      return result;
+    });
     res.status(201).json({ success: true, data: link, message: 'Added to pharmacy. Public visibility defaults to off.' });
   } catch (error) { failed(res, error); }
 });
@@ -165,21 +184,19 @@ router.post('/', requirePermission(PERMISSIONS.CATALOG_CREATE), async (req, res)
       packSize: new RegExp(`^${escapeRegex(v.packSize)}$`, 'i')
     });
     if (same) { res.status(409).json({ success: false, message: 'Product already exists. Use catalog opt-in.', medicineId: same._id }); return; }
-    const record = await MedicineCatalog.create({
-      medicineCode: v.medicineCode || `MED-${randomUUID().slice(0, 12).toUpperCase()}`,
-      medicineName, genericName: v.genericName || '', brandTradeName: v.brandTradeName || '',
-      category: v.category, manufacturer: v.manufacturer, strength: v.strength || '',
-      dosageForm: v.dosageForm || '', packSize: v.packSize, status: 'ACTIVE'
+    const code = v.medicineCode || `MED-${randomUUID().slice(0, 12).toUpperCase()}`;
+    const data = await mongoose.connection.transaction(async session => {
+      const record = await new MedicineCatalog({
+        medicineCode: code, medicineName, genericName: v.genericName || '', brandTradeName: v.brandTradeName || '',
+        category: v.category, manufacturer: v.manufacturer, strength: v.strength || '',
+        dosageForm: v.dosageForm || '', packSize: v.packSize, status: 'ACTIVE'
+      }).save({ session });
+      const link = await new PharmacyMedicine({ pharmacyId: pharmacyId(req), medicineId: record._id,
+        minimumStockLevel: v.minimumStockLevel, isPubliclyVisible: false }).save({ session });
+      await refreshPublicAvailabilitySnapshot(pharmacyId(req), String(record._id), session);
+      return { ...record.toObject(), pharmacySettings: link };
     });
-    try {
-      const link = await PharmacyMedicine.create({ pharmacyId: pharmacyId(req),
-        medicineId: record._id, minimumStockLevel: v.minimumStockLevel, isPubliclyVisible: false });
-      res.status(201).json({ success: true, data: { ...record.toObject(), pharmacySettings: link } });
-    } catch (linkError) {
-      // Compensate for a partially completed create; the catalog was created by this request.
-      await MedicineCatalog.deleteOne({ _id: record._id });
-      throw linkError;
-    }
+    res.status(201).json({ success: true, data });
   } catch (error) { failed(res, error); }
 });
 
@@ -189,11 +206,7 @@ router.patch('/:medicineId/visibility', requirePermission(PERMISSIONS.CATALOG_UP
   try {
     const medicineId = String(req.params.medicineId);
     if (!validId(medicineId)) { res.status(400).json({ success: false, message: 'Invalid medicine ID' }); return; }
-    const link = await PharmacyMedicine.findOneAndUpdate(
-      { pharmacyId: pharmacyId(req), medicineId, status: 'ACTIVE' },
-      { $set: { isPubliclyVisible: parsed.data.isPubliclyVisible } }, { new: true, runValidators: true });
-    if (!link) { res.status(404).json({ success: false, message: 'Medicine not found in pharmacy' }); return; }
-    await refreshPublicAvailabilitySnapshot(pharmacyId(req), medicineId);
+    const link = await changeLink(pharmacyId(req), medicineId, parsed.data);
     res.json({ success: true, data: link });
   } catch (error) { failed(res, error); }
 });
@@ -207,36 +220,36 @@ router.patch('/:medicineId', requirePermission(PERMISSIONS.CATALOG_UPDATE), asyn
   try {
     const medicineId = String(req.params.medicineId);
     if (!validId(medicineId)) { res.status(400).json({ success: false, message: 'Invalid medicine ID' }); return; }
-    const link = await PharmacyMedicine.findOne({ pharmacyId: pharmacyId(req), medicineId, status: 'ACTIVE' });
-    if (!link) { res.status(404).json({ success: false, message: 'Medicine not found in pharmacy' }); return; }
+    const tenant = pharmacyId(req);
     const { minimumStockLevel, ...patch } = parsed.data;
-    if (Object.keys(patch).length) {
-      // Global master edits affect every linked pharmacy. Reject when shared.
-      const others = await PharmacyMedicine.exists({ medicineId, pharmacyId: { $ne: pharmacyId(req) } });
-      if (others) { res.status(409).json({ success: false,
-        message: 'Shared catalog product: ask platform owner to edit global product details' }); return; }
-      const current = await MedicineCatalog.findById(medicineId);
-      if (!current) { res.status(404).json({ success: false, message: 'Catalog product not found' }); return; }
-      const combined = { ...current.toObject(), ...patch };
-      const category = String(combined.category);
-      const name = category === 'Pharmaceutical Medicines'
-        ? [combined.genericName, combined.dosageForm, combined.strength].filter(Boolean).join(' ').trim()
-        : String(combined.medicineName);
-      if (category === 'Pharmaceutical Medicines' &&
-          (!combined.genericName || !combined.dosageForm || !combined.strength)) {
-        res.status(400).json({ success: false, message: 'Generic name, dosage form, strength required' }); return;
+    const result = await mongoose.connection.transaction(async session => {
+      const link = await PharmacyMedicine.findOne({ pharmacyId: tenant, medicineId, status: 'ACTIVE' }).session(session);
+      if (!link) throw new InventoryWorkflowError('Medicine not found in pharmacy', 404);
+      const current = await MedicineCatalog.findById(medicineId).session(session);
+      if (!current) throw new InventoryWorkflowError('Catalog product not found', 404);
+      if (Object.keys(patch).length) {
+        const others = await PharmacyMedicine.exists({ medicineId, pharmacyId: { $ne: tenant } }).session(session);
+        if (others) throw new InventoryWorkflowError('Shared catalog product: ask platform owner to edit global product details', 409);
+        current.set(patch);
+        if (current.category === 'Pharmaceutical Medicines') {
+          if (!current.genericName || !current.dosageForm || !current.strength) {
+            throw new InventoryWorkflowError('Generic name, dosage form, strength required');
+          }
+          current.medicineName = [current.genericName, current.dosageForm, current.strength].join(' ');
+        } else if (patch.productName !== undefined) {
+          if (!patch.productName) throw new InventoryWorkflowError('Medicine/product name required');
+          current.medicineName = patch.productName;
+        }
+        await current.save({ session });
       }
-      if (!name) { res.status(400).json({ success: false, message: 'Medicine/product name required' }); return; }
-      await MedicineCatalog.updateOne({ _id: medicineId }, { $set: {
-        ...patch, medicineName: category === 'Pharmaceutical Medicines' ? name : (patch.productName || current.medicineName)
-      } }, { runValidators: true });
-    }
-    if (minimumStockLevel !== undefined) {
-      link.minimumStockLevel = minimumStockLevel;
-      await link.save();
-      await refreshPublicAvailabilitySnapshot(pharmacyId(req), medicineId);
-    }
-    res.json({ success: true, data: await MedicineCatalog.findById(medicineId), pharmacySettings: link });
+      if (minimumStockLevel !== undefined) {
+        link.minimumStockLevel = minimumStockLevel;
+        await link.save({ session });
+        await refreshPublicAvailabilitySnapshot(tenant, medicineId, session);
+      }
+      return { data: current, pharmacySettings: link };
+    });
+    res.json({ success: true, ...result });
   } catch (error) { failed(res, error); }
 });
 
@@ -244,11 +257,7 @@ router.delete('/:medicineId', requirePermission(PERMISSIONS.CATALOG_UPDATE), asy
   try {
     const medicineId = String(req.params.medicineId);
     if (!validId(medicineId)) { res.status(400).json({ success: false, message: 'Invalid medicine ID' }); return; }
-    const link = await PharmacyMedicine.findOneAndUpdate(
-      { pharmacyId: pharmacyId(req), medicineId, status: 'ACTIVE' },
-      { $set: { status: 'INACTIVE', isPubliclyVisible: false } }, { new: true });
-    if (!link) { res.status(404).json({ success: false, message: 'Medicine not found in pharmacy' }); return; }
-    await refreshPublicAvailabilitySnapshot(pharmacyId(req), medicineId);
+    await changeLink(pharmacyId(req), medicineId, { status: 'INACTIVE', isPubliclyVisible: false });
     res.json({ success: true, message: 'Medicine archived for this pharmacy; history preserved' });
   } catch (error) { failed(res, error); }
 });

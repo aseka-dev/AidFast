@@ -1,265 +1,110 @@
-import mongoose from "mongoose";
-import { randomUUID } from "crypto";
-import Batch from "../models/Batch";
-import StockAdjustment from "../models/StockAdjustment";
-import { stockPostingService } from "./stockPostingService";
+import { randomBytes } from 'node:crypto';
+import mongoose, { type ClientSession } from 'mongoose';
+import AuditLog from '../models/AuditLog';
+import Batch from '../models/Batch';
+import StockAdjustment from '../models/StockAdjustment';
+import StockMovement from '../models/StockMovement';
+import { checkAdjustmentTransition, InventoryWorkflowError, validateAdjustmentQuantity } from './adjustmentRules';
+import { calculateNewQuantity } from './stockPostingRules';
+import { stockPostingService } from './stockPostingService';
 
-export class StockAdjustmentError extends Error {
-  constructor(message: string, public readonly statusCode = 400) {
-    super(message);
-    this.name = "StockAdjustmentError";
-  }
+export type AdjustmentActor = { pharmacyId: string; actorId: string; ipAddress?: string };
+export type Draft = {
+  batchId: string; adjustmentType: 'STOCK_COUNT' | 'DATA_CORRECTION' | 'OTHER';
+  quantityDelta: number; reason: string;
+};
+
+async function transaction<T>(work: (session: ClientSession) => Promise<T>) {
+  const session = await mongoose.startSession();
+  try { return await session.withTransaction(() => work(session)); }
+  finally { await session.endSession(); }
 }
 
-const validateIds = (...ids: string[]) => {
-  if (ids.some((id) => !mongoose.isValidObjectId(id))) {
-    throw new StockAdjustmentError("Invalid stock adjustment ID");
-  }
-};
+// A missing audit event must roll back the associated business operation.
+async function audit(session: ClientSession, actor: AdjustmentActor, entityId: string,
+  event: 'CREATED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'POSTED', description: string) {
+  await AuditLog.create([{
+    pharmacyId: actor.pharmacyId, userId: actor.actorId, ipAddress: actor.ipAddress,
+    action: 'STOCK_ADJUSTMENT_' + event, entity: 'StockAdjustment', entityId, description
+  }], { session });
+}
 
-export const listStockAdjustments = async (pharmacyId: string) =>
-  StockAdjustment.find({ pharmacyId })
-    .populate({
-      path: "batchId",
-      select: "batchNumber currentQuantity batchStatus medicineId",
-      populate: { path: "medicineId", select: "medicineName" }
-    })
-    .populate("createdBy", "fullName")
-    .populate("approvedBy", "fullName")
-    .populate("rejectedBy", "fullName")
-    .sort({ createdAt: -1, _id: -1 })
-    .lean();
-
-export const getStockAdjustment = async (
-  adjustmentId: string,
-  pharmacyId: string
-) => {
-  validateIds(adjustmentId, pharmacyId);
-  return StockAdjustment.findOne({ _id: adjustmentId, pharmacyId })
-    .populate({
-      path: "batchId",
-      select: "batchNumber currentQuantity batchStatus medicineId",
-      populate: { path: "medicineId", select: "medicineName" }
-    })
-    .populate("createdBy", "fullName")
-    .populate("approvedBy", "fullName")
-    .populate("rejectedBy", "fullName")
-    .lean();
-};
-
-export const createStockAdjustment = async (data: {
-  pharmacyId: string;
-  createdBy: string;
-  batchId: string;
-  adjustmentType: string;
-  quantityDelta: number;
-  reason: string;
-}) => {
-  validateIds(data.pharmacyId, data.createdBy, data.batchId);
-  if (!["STOCK_COUNT", "DATA_CORRECTION"].includes(data.adjustmentType)) {
-    throw new StockAdjustmentError("Invalid adjustment type");
-  }
-  if (!Number.isSafeInteger(data.quantityDelta) || data.quantityDelta === 0) {
-    throw new StockAdjustmentError(
-      "Adjustment quantity must be a non-zero whole number"
-    );
-  }
-  if (
-    typeof data.reason !== "string" ||
-    data.reason.trim().length < 3 ||
-    data.reason.trim().length > 500
-  ) {
-    throw new StockAdjustmentError(
-      "Adjustment reason must be 3 to 500 characters"
-    );
-  }
-
-  const batch = await Batch.findOne({
-    _id: data.batchId,
-    pharmacyId: data.pharmacyId
-  }).select("_id");
-  if (!batch) {
-    throw new StockAdjustmentError("Batch not found in this pharmacy", 404);
-  }
-
-  return StockAdjustment.create({
-    pharmacyId: data.pharmacyId,
-    batchId: data.batchId,
-    adjustmentNumber: `ADJ-${randomUUID()}`,
-    adjustmentType: data.adjustmentType,
-    quantityDelta: data.quantityDelta,
-    reason: data.reason.trim(),
-    approvalStatus: "PENDING",
-    createdBy: data.createdBy
-  });
-};
-
-export const approveStockAdjustment = async (
-  adjustmentId: string,
-  pharmacyId: string,
-  reviewerId: string
-) => {
-  validateIds(adjustmentId, pharmacyId, reviewerId);
-  const session = await mongoose.startSession();
-  try {
-    const transactionResult: { record?: InstanceType<typeof StockAdjustment> } = {};
-    await session.withTransaction(async () => {
-      const record = await StockAdjustment.findOne({
-        _id: adjustmentId,
-        pharmacyId
-      }).session(session);
-      if (!record) {
-        throw new StockAdjustmentError("Stock adjustment not found", 404);
-      }
-      if (record.approvalStatus === "APPROVED" && record.postedMovementId) {
-        transactionResult.record = record;
-        return;
-      }
-      if (record.approvalStatus !== "PENDING" &&
-          record.approvalStatus !== "APPROVED") {
-        throw new StockAdjustmentError(
-          "Only pending stock adjustments can be approved",
-          409
-        );
-      }
-
-      if (record.approvalStatus === "PENDING") {
-        if (new mongoose.Types.ObjectId(String(record.createdBy))
-            .equals(new mongoose.Types.ObjectId(reviewerId))) {
-          throw new StockAdjustmentError(
-            "A different authorized user must approve this adjustment",
-            409
-          );
-        }
-        record.approvalStatus = "APPROVED";
-        record.approvedBy = new mongoose.Types.ObjectId(reviewerId);
-        record.approvedAt = new Date();
-        await record.save({ session });
-      } else if (!record.approvedBy || !record.approvedAt) {
-        throw new StockAdjustmentError(
-          "Approved adjustment is missing reviewer metadata",
-          409
-        );
-      }
-
-      const batch = await Batch.findOne({
-        _id: record.batchId,
-        pharmacyId
-      }).session(session);
-      if (!batch) {
-        throw new StockAdjustmentError(
-          "Adjustment batch not found in this pharmacy",
-          404
-        );
-      }
-
-      const posted = await stockPostingService.post(
-        {
-          pharmacyId,
-          medicineId: String(batch.medicineId),
-          batchId: String(batch._id),
-          performedById: String(record.approvedBy),
-          movementType: "ADJUSTMENT",
-          quantityDelta: record.quantityDelta,
-          referenceType: "STOCK_ADJUSTMENT",
-          referenceId: String(record._id),
-          idempotencyKey: `stock-adjustment:${record._id}`,
-          reason: record.reason
-        },
-        session
-      );
-      if (!posted.applied) {
-        await StockAdjustment.findOneAndUpdate(
-          {
-            _id: record._id,
-            pharmacyId,
-            approvalStatus: "APPROVED",
-            postedMovementId: { $exists: false }
-          },
-          {
-            $set: {
-              postedMovementId: new mongoose.Types.ObjectId(posted.movementId),
-              postedAt: new Date()
-            }
-          },
-          { new: true, session }
-        );
-      }
-      record.postedMovementId = new mongoose.Types.ObjectId(posted.movementId);
-      record.postedAt = new Date();
-      transactionResult.record = record;
-    });
-
-    const record = transactionResult.record;
-    if (!record) {
-      throw new Error(
-        "Stock adjustment transaction completed without a result"
-      );
-    }
+export async function createStockAdjustment(actor: AdjustmentActor, input: Draft) {
+  validateAdjustmentQuantity(input.quantityDelta);
+  const { pharmacyId, actorId } = actor;
+  const batch = await Batch.findOne({ _id: input.batchId, pharmacyId });
+  if (!batch) throw new InventoryWorkflowError('Batch not found in selected pharmacy', 404);
+  if (batch.receiptReversedAt) throw new InventoryWorkflowError('This receipt was reversed', 409);
+  // Early feedback only. Posting rechecks the live balance inside its transaction.
+  calculateNewQuantity(batch.currentQuantity, input.quantityDelta);
+  return transaction(async session => {
+    const [record] = await StockAdjustment.create([{
+      ...input, pharmacyId, createdBy: actorId, approvalStatus: 'DRAFT',
+      adjustmentNumber: 'ADJ-' + Date.now() + '-' + randomBytes(5).toString('hex')
+    }], { session });
+    await audit(session, actor, String(record._id), 'CREATED',
+      `Created ${record.adjustmentNumber} for ${input.quantityDelta} units. ${input.reason}`);
     return record;
-  } finally {
-    await session.endSession();
-  }
-};
-
-export const rejectStockAdjustment = async (
-  adjustmentId: string,
-  pharmacyId: string,
-  reviewerId: string,
-  rejectionReason: string
-) => {
-  validateIds(adjustmentId, pharmacyId, reviewerId);
-  if (
-    typeof rejectionReason !== "string" ||
-    rejectionReason.trim().length < 3 ||
-    rejectionReason.trim().length > 500
-  ) {
-    throw new StockAdjustmentError(
-      "Rejection reason must be 3 to 500 characters"
-    );
-  }
-  const record = await StockAdjustment.findOne({
-    _id: adjustmentId,
-    pharmacyId
   });
-  if (!record) {
-    throw new StockAdjustmentError("Stock adjustment not found", 404);
-  }
-  if (record.approvalStatus !== "PENDING") {
-    throw new StockAdjustmentError(
-      "Only pending stock adjustments can be rejected",
-      409
-    );
-  }
-  if (new mongoose.Types.ObjectId(String(record.createdBy))
-      .equals(new mongoose.Types.ObjectId(reviewerId))) {
-    throw new StockAdjustmentError(
-      "A different authorized user must review this adjustment",
-      409
-    );
-  }
-  const rejected = await StockAdjustment.findOneAndUpdate(
-    {
-      _id: adjustmentId,
-      pharmacyId,
-      approvalStatus: "PENDING",
-      createdBy: { $ne: reviewerId }
-    },
-    {
-      $set: {
-        approvalStatus: "REJECTED",
-        rejectedBy: new mongoose.Types.ObjectId(reviewerId),
-        rejectedAt: new Date(),
-        rejectionReason: rejectionReason.trim()
-      }
-    },
-    { new: true, runValidators: true }
-  );
-  if (!rejected) {
-    throw new StockAdjustmentError(
-      "Stock adjustment was already reviewed",
-      409
-    );
-  }
-  return rejected;
-};
+}
+
+type Transition = { target: 'PENDING' | 'APPROVED' } | { target: 'REJECTED'; comment: string };
+
+export async function transitionStockAdjustment(actor: AdjustmentActor, id: string, change: Transition) {
+  const { pharmacyId, actorId } = actor;
+  const { target } = change;
+  return transaction(async session => {
+    const current = await StockAdjustment.findOne({ _id: id, pharmacyId }).session(session);
+    if (!current) throw new InventoryWorkflowError('Adjustment not found', 404);
+    checkAdjustmentTransition(current.approvalStatus, target, String(current.createdBy), actorId);
+    const now = new Date();
+    const metadata = change.target === 'REJECTED'
+      ? { rejectedAt: now, rejectedBy: actorId, rejectionReason: change.comment }
+      : target === 'APPROVED' ? { approvedAt: now, approvedBy: actorId } : { submittedAt: now };
+    const updated = await StockAdjustment.findOneAndUpdate({
+      _id: id, pharmacyId, approvalStatus: current.approvalStatus, createdBy: current.createdBy,
+      postedMovementId: { $exists: false }
+    }, { $set: { approvalStatus: target, ...metadata } }, { returnDocument: 'after', session, runValidators: true });
+    if (!updated) throw new InventoryWorkflowError('Adjustment changed. Refresh the list.', 409);
+    await audit(session, actor, id, target === 'PENDING' ? 'SUBMITTED' : target,
+      `Changed ${updated.adjustmentNumber} to ${target}.`);
+    return updated;
+  });
+}
+
+export async function postStockAdjustment(actor: AdjustmentActor, id: string, expectedQuantity?: number) {
+  const { pharmacyId, actorId } = actor;
+  return transaction(async session => {
+    const record = await StockAdjustment.findOne({ _id: id, pharmacyId }).session(session);
+    if (!record) throw new InventoryWorkflowError('Adjustment not found', 404);
+    if (record.approvalStatus !== 'APPROVED') {
+      throw new InventoryWorkflowError('Only approved adjustments may be posted', 409);
+    }
+    const batch = await Batch.findOne({ _id: record.batchId, pharmacyId }).session(session);
+    if (!batch) throw new InventoryWorkflowError('Batch not found in selected pharmacy', 404);
+    // Retrying a committed request must return its original receipt, even after another sale.
+    if (record.postedMovementId) {
+      const original = await StockMovement.findOne({
+        _id: record.postedMovementId, pharmacyId, batchId: batch._id, medicineId: batch.medicineId,
+        referenceType: 'STOCK_ADJUSTMENT', referenceId: record._id,
+        movementType: 'ADJUSTMENT', quantityDelta: record.quantityDelta
+      }).session(session);
+      if (!original) throw new InventoryWorkflowError('Cannot verify the posted movement', 409);
+      return { movementId: String(original._id), applied: false, batchId: String(batch._id),
+        quantityBefore: original.quantityBefore, quantityAfter: original.quantityAfter, batchStatus: batch.batchStatus };
+    }
+    if (expectedQuantity !== undefined && expectedQuantity !== batch.currentQuantity) {
+      throw new InventoryWorkflowError('Stock changed. Check the refreshed balance before posting.', 409);
+    }
+    const result = await stockPostingService.post({
+      pharmacyId, medicineId: String(batch.medicineId), batchId: String(batch._id),
+      quantityDelta: record.quantityDelta, movementType: 'ADJUSTMENT',
+      referenceType: 'STOCK_ADJUSTMENT', referenceId: String(record._id),
+      idempotencyKey: 'stockadj:' + record._id, performedById: actorId, reason: record.reason
+    }, session);
+    if (!result.applied) throw new InventoryWorkflowError('Posted movement has no matching adjustment link', 409);
+    await audit(session, actor, id, 'POSTED',
+      `Posted ${record.adjustmentNumber} from ${result.quantityBefore} to ${result.quantityAfter} units (movementId=${result.movementId}).`);
+    return result;
+  });
+}

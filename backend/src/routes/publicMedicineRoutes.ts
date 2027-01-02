@@ -2,6 +2,7 @@
 import { Router, RequestHandler } from 'express';
 import mongoose from 'mongoose';
 
+import { colomboToday } from '../services/eligibleStock';
 import MedicineCatalog from '../models/MedicineCatalog';
 import PharmacyMedicine from '../models/PharmacyMedicine';
 import PharmacySetting from '../models/PharmacySetting';
@@ -20,6 +21,19 @@ const publicPharmacyFilter = {
     publicApprovedAt: { $ne: null }
 };
 
+// Old snapshots without a known expiry boundary are trusted for the calculation day only.
+function currentPublicSnapshot(now = new Date()) {
+    const start = new Date(colomboToday(now) + 'T00:00:00+05:30');
+    return {
+        isPubliclyVisible: true,
+        lastUpdatedAt: { $lte: now },
+        $or: [
+            { recheckAt: { $gt: now } },
+            { recheckAt: null, lastUpdatedAt: { $gte: start } }
+        ]
+    };
+}
+
 // Check the current pharmacy policy even when the snapshot predates the setting.
 async function publicPharmacies(pharmacyIds: mongoose.Types.ObjectId[]) {
     const disabled = await PharmacySetting.distinct('pharmacyId', {
@@ -30,7 +44,6 @@ async function publicPharmacies(pharmacyIds: mongoose.Types.ObjectId[]) {
         .project({ _id: 1 })
         .toArray();
 }
-
 // GET /api/v1/public/medicines?q=paracetamol
 const searchMedicines: RequestHandler = async (req, res) => {
     try {
@@ -81,7 +94,7 @@ const searchMedicines: RequestHandler = async (req, res) => {
         // Find public availability snapshots for the matching medicines.
         const snapshots = await PublicAvailabilitySnapshot.find({
             medicineId: { $in: medicineIds },
-            isPubliclyVisible: true
+            ...currentPublicSnapshot()
         })
             .select('medicineId pharmacyId')
             .lean();
@@ -210,7 +223,7 @@ const getMedicineAvailability: RequestHandler = async (req, res) => {
 
         const snapshots = await PublicAvailabilitySnapshot.find({
             medicineId: new mongoose.Types.ObjectId(medicineId),
-            isPubliclyVisible: true
+            ...currentPublicSnapshot()
         })
             .select('medicineId pharmacyId availabilityStatus lastUpdatedAt')
             .lean();

@@ -45,27 +45,32 @@ export default function ExpiryStockAlerts() {
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [summary, setSummary] = useState<AlertSummary>(emptySummary);
   const [tab, setTab] = useState<Tab>('all');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(getPharmacyId()));
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() =>
+    getPharmacyId() ? '' : 'Please select a pharmacy before viewing alerts.'
+  );
 
-  const loadAlerts = useCallback(async () => {
+  const loadAlerts = useCallback(async (initial = false) => {
     const pharmacyId = getPharmacyId();
 
     if (!pharmacyId) {
-      setError('Please select a pharmacy before viewing alerts.');
-      setLoading(false);
+      if (!initial) {
+        setError('Please select a pharmacy before viewing alerts.');
+        setLoading(false);
+      }
       return;
     }
 
     try {
-      setError('');
+      if (!initial) setError('');
 
       const [alertData, summaryData] = await Promise.all([
         getAlerts(pharmacyId),
         getAlertSummary(pharmacyId)
       ]);
 
+      setError('');
       setAlerts(alertData);
       setSummary(summaryData);
     } catch (err) {
@@ -78,8 +83,12 @@ export default function ExpiryStockAlerts() {
   }, []);
 
   useEffect(() => {
-    void loadAlerts();
-  }, [loadAlerts]);
+  const timer = window.setTimeout(() => {
+    void loadAlerts(true);
+  }, 0);
+
+  return () => window.clearTimeout(timer);
+}, [loadAlerts]);
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((alert) => {

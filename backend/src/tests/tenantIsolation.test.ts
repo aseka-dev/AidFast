@@ -578,12 +578,18 @@ test('AidFast Cross-Tenant Penetration & Pharmacy Switching Suite (Sprint 3 Day 
         assert.equal(patchRes.status, 404);
     });
 
-    await t.test('TC-ISO-31: Foreign Pharmacy B medicineId cannot be read or toggled from Pharmacy A (404)', async () => {
+    await t.test('TC-ISO-31: Foreign Pharmacy B medicineId cannot be read or toggled from Pharmacy A (404)', async ctx => {
+        // The suite uses mocked collections. Execute the transaction callback so the original
+        // pharmacy-scoped write filter is exercised without opening a database connection.
+        const tx = ctx.mock.method(mongoose.connection, 'transaction',
+            async (run: (session: mongoose.ClientSession) => Promise<unknown>) =>
+                run({ inTransaction: () => true } as mongoose.ClientSession));
         const getRes = await request(`/api/v1/pharmacies/${pharmacyA}/medicines/${foreignMedicineId}`, 'GET', undefined, multiTokenA);
         assert.equal(getRes.status, 404);
 
         const visRes = await request(`/api/v1/pharmacies/${pharmacyA}/medicines/${foreignMedicineId}/visibility`, 'PATCH', { isPubliclyVisible: true }, multiTokenA);
         assert.equal(visRes.status, 404);
+        assert.equal(tx.mock.callCount(), 1);
 
         assert.equal(pharmacyMedicines[0].isPubliclyVisible, false);
     });

@@ -1,0 +1,397 @@
+
+.reports-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f4f7f4;
+  color: #263b32;
+  font-family: Arial, sans-serif;
+}
+
+.reports-sidebar {
+  width: 202px;
+  min-width: 202px;
+  background: #075437;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.reports-logo {
+  padding: 18px 12px;
+  border-bottom: 1px solid #ffffff25;
+}
+
+.reports-logo h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.reports-logo small {
+  font-size: 9px;
+}
+
+.side-heading {
+  font-size: 9px;
+  color: #a9c7b8;
+  padding: 0 12px;
+  margin: 22px 0 10px;
+}
+
+.side-item {
+  padding: 11px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #e2eee8;
+}
+
+.side-item:hover,
+.side-item.active {
+  background: #287957;
+  border-radius: 7px;
+}
+
+.reports-user {
+  margin-top: auto;
+  padding: 14px 10px;
+  border-top: 1px solid #ffffff25;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.reports-user strong {
+  background: #dceee5;
+  color: #075437;
+  padding: 10px;
+  border-radius: 50%;
+}
+
+.reports-user small {
+  font-size: 9px;
+}
+
+.reports-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.reports-topbar {
+  height: 62px;
+  background: white;
+  padding: 10px 25px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e4e9e5;
+}
+
+.reports-topbar input {
+  width: 435px;
+  max-width: 70%;
+  padding: 11px 14px;
+  border: 1px solid #dce3de;
+  border-radius: 8px;
+}
+
+.reports-content {
+  padding: 24px 26px;
+}
+
+.reports-content h1 {
+  font-size: 23px;
+  margin: 0 0 5px;
+}
+
+.reports-subtitle {
+  color: #77847c;
+  font-size: 12px;
+  margin-bottom: 20px;
+}
+
+.report-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.report-options button {
+  min-height: 44px;
+  text-align: left;
+  background: white;
+  border: 1px solid #dce3de;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #34463b;
+  cursor: pointer;
+}
+
+.report-options button.selected {
+  background: #e8f5ed;
+  border: 1px solid #168052;
+  color: #075437;
+}
+
+.filter-panel,
+.report-table-panel {
+  background: white;
+  border: 1px solid #e0e7e1;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.filter-panel {
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.filter-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 15px;
+}
+
+.filter-title small {
+  color: #87928a;
+  font-size: 9px;
+}
+
+.filter-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 9px;
+  align-items: end;
+}
+
+.date-range-inputs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.date-range-inputs input {
+  flex: 1;
+}
+
+.filter-fields label {
+  font-size: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.filter-fields input,
+.filter-fields select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid #d5ddd7;
+  border-radius: 7px;
+  padding: 0 9px;
+  background: white;
+  color: #526158;
+  font-size: 10px;
+}
+
+.generate-button {
+  height: 34px;
+  align-self: end;
+  white-space: nowrap;
+  background: #138052;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  padding: 0 15px;
+  font-size: 10px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.generate-button:hover {
+  background: #0e6c45;
+}
+
+.generate-button:focus-visible,
+.export-button:focus-visible {
+  outline: 2px solid #138052;
+  outline-offset: 2px;
+}
+
+.report-error {
+  margin: 10px 0 0;
+  color: #b42318;
+  font-size: 12px;
+}
+
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: white;
+  border: 1px solid #e0e7e1;
+  margin-bottom: 14px;
+}
+
+.report-summary div {
+  padding: 14px;
+  border-right: 1px solid #e0e7e1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-summary strong {
+  color: #075c3d;
+  font-size: 17px;
+}
+
+.report-summary small {
+  font-size: 9px;
+  color: #7c8980;
+}
+
+.table-heading {
+  padding: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.table-heading strong {
+  font-size: 13px;
+}
+
+.table-heading p {
+  font-size: 9px;
+  color: #829087;
+  margin-bottom: 0;
+}
+
+.export-button {
+  border: none;
+  background: white;
+  color: #087747;
+  font-weight: bold;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.export-button:disabled {
+  color: #9aa59e;
+  cursor: not-allowed;
+}
+
+.report-empty {
+  padding: 28px !important;
+  text-align: center;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.report-table-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.report-table-panel th {
+  background: #f7f9f7;
+  color: #748078;
+  font-size: 8px;
+  text-align: left;
+  padding: 13px 11px;
+}
+
+.report-table-panel td {
+  padding: 16px 11px;
+  border-top: 1px solid #e2e8e3;
+  color: #647168;
+}
+
+.report-table-panel td:first-child {
+  color: #075c3d;
+  font-weight: bold;
+}
+
+.status {
+  padding: 5px 9px;
+  border-radius: 15px;
+  font-size: 9px;
+}
+
+.status.available {
+  color: #24724b;
+}
+
+.status.low-stock {
+  background: #fff4dc;
+  color: #b17a18;
+}
+
+.status.quarantined {
+  background: #f8e9e9;
+  color: #9a4545;
+}
+
+.status.out-of-stock {
+  background: #fce8e8;
+  color: #bd4444;
+}
+
+.table-footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 13px;
+  color: #829087;
+  font-size: 10px;
+}
+
+.table-footer span {
+  background: #087b50;
+  color: white;
+  padding: 6px 11px;
+  border-radius: 5px;
+}
+
+@media (max-width: 900px) {
+  .report-options {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .filter-fields {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .generate-button {
+    grid-column: 1 / -1;
+  }
+
+  .report-summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .reports-sidebar {
+    width: 65px;
+    min-width: 65px;
+  }
+
+  .reports-sidebar .side-heading,
+  .reports-sidebar .side-item,
+  .reports-logo small,
+  .reports-user span {
+    font-size: 0;
+  }
+
+  .reports-content {
+    padding: 14px;
+  }
+}

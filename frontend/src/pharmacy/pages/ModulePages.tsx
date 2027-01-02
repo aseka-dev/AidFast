@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
+import CommunityRequestsPage from './CommunityRequestsPage';
 
 export { default as MedicinesPage } from './MedicinesPage';
 export { default as InventoryPage } from './InventoryWorkspace';
@@ -37,6 +38,5 @@ const BlankModule: React.FC = () => <div className="p-6" />;
 
 export const TransactionsPage: React.FC = BlankModule;
 export const AlertsPage: React.FC = BlankModule;
-export const CommunityDemandPage: React.FC = BlankModule;
+export const CommunityDemandPage: React.FC = () => <CommunityRequestsPage />;
 export const SafetyNoticesPage: React.FC = BlankModule;
-export const ReportsPage: React.FC = BlankModule;
