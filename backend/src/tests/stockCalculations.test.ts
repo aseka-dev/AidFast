@@ -136,6 +136,7 @@ test('counts expiry independently of stock eligibility', () => {
 
     assert.equal(result.expiredBatches, 1);
     assert.equal(result.expiringSoonBatches, 1);
+    assert.equal(result.criticalExpiryBatches, 1);
 });
 
 test('counts active batches separately from eligible stock', () => {
@@ -160,4 +161,5 @@ test('counts active batches separately from eligible stock', () => {
     );
 
     assert.equal(result.activeBatches, 1);
+    assert.equal(result.restrictedBatches, 2);
 });
